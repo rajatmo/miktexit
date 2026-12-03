@@ -60,8 +60,17 @@ fn commands_after_backslash() {
     assert_eq!(typed("\\sin x"), "\\sin x");
     assert_eq!(typed("\\sqrt x"), "\\sqrt{x}");
     assert_eq!(typed("\\sqrt x y"), "\\sqrt{x}y");
-    assert_eq!(typed("\\{a\\}"), "\\{a\\}");
     assert_eq!(typed("a\\,b"), "a\\,b");
+    // As in LyX: `\{` is a TeX group (around the selection, if any), a
+    // brace typed on its own is the visible one, `\\` is a backslash to be
+    // seen, `\^` a circumflex, `\ ` the space TeX keeps, and `~` is \sim.
+    assert_eq!(typed("\\{a<R>b"), "{a}b");
+    assert_eq!(edited("xab", "<SL><SL>\\{"), "x{ab}");
+    assert_eq!(typed("{a}"), "\\{a\\}");
+    assert_eq!(typed("a\\\\b"), "a\\backslash b");
+    assert_eq!(typed("a\\^b"), "a\\mathcircumflex b");
+    assert_eq!(typed("a\\ b"), "a\\ b");
+    assert_eq!(typed("a~b"), "a\\sim b");
     assert_eq!(typed("\\notacommand x"), "\\notacommand x");
     // A brace straight after a name opens the argument: the command's own
     // if it has one, otherwise a TeX group as in LyX. Never a literal `\{`.
@@ -107,10 +116,16 @@ fn nested_structures() {
 fn space_key() {
     // Leaves a structure.
     assert_eq!(typed("\\sqrt x +1"), "\\sqrt{x}+1");
-    // At the top level, inserts a thin space and then cycles its size.
-    assert_eq!(typed("a b"), "a\\,b");
-    assert_eq!(typed("a  b"), "a\\:b");
-    assert_eq!(typed("a    b"), "a\\quad b");
+    // At the top level it does nothing, as in LyX.
+    assert_eq!(typed("a b"), "ab");
+    // After a space (Ctrl+Space inserts a thin one) it widens that space,
+    // through LyX's sequence.
+    assert_eq!(typed("a\\, b"), "a\\:b");
+    assert_eq!(typed("a\\,   b"), "a\\quad b");
+    assert_eq!(typed("a\\,     b"), "a\\ b");
+    assert_eq!(typed("a\\,      b"), "a\\!b");
+    assert_eq!(typed("a\\,        b"), "a\\negthickspace b");
+    assert_eq!(typed("a\\,         b"), "a\\,b");
 }
 
 #[test]
@@ -166,7 +181,13 @@ fn matrices() {
     assert_eq!(typed("\\pmatrix a<D>c"), "\\begin{pmatrix}a & \\\\ c & \\end{pmatrix}");
     assert_eq!(
         typed("\\cases x<R>y<ROW>z"),
-        "\\begin{cases}x & y\\\\ z & \\\\  & \\end{cases}"
+        "\\begin{cases}x & y\\\\  & z\\\\  & \\end{cases}"
+    );
+    // A new line takes what is right of the cursor with it: the rest of
+    // the cell and the cells after it.
+    assert_eq!(
+        edited("\\begin{matrix}ab&c\\\\d&e\\end{matrix}", "<HOME><R><R><ROW>"),
+        "\\begin{matrix}a & \\\\ b & c\\\\ d & e\\end{matrix}"
     );
     assert_eq!(
         edited("\\begin{matrix}a&b\\end{matrix}", "<L><COL>c"),
@@ -177,8 +198,66 @@ fn matrices() {
 #[test]
 fn rows_at_top_level() {
     let mut ed = Editor::default();
-    run(&mut ed, "a=b<ROW>c=d");
-    assert_eq!(write_row(ed.formula().body()), "\\begin{gathered}a=b\\\\ c=d\\end{gathered}");
+    // As in LyX, a one-line formula becomes an align, split at its first
+    // relation; the cursor stays in the column it was in.
+    run(&mut ed, "a=b<ROW>=c");
+    assert_eq!(ed.latex(), "\\begin{align*}\na & =b\\\\\n & =c\n\\end{align*}");
+    // Breaking in the middle moves the rest of the line down.
+    let (mut ed, _) = Editor::from_latex("\\[a=b+c\\]");
+    run(&mut ed, "<L><L><ROW>");
+    assert_eq!(ed.latex(), "\\begin{align*}\na & =b\\\\\n & +c\n\\end{align*}");
+    // Before the relation, the relation's side moves down too.
+    let (mut ed, _) = Editor::from_latex("\\[ab=c\\]");
+    run(&mut ed, "<HOME><R><ROW>");
+    assert_eq!(ed.latex(), "\\begin{align*}\na & \\\\\nb & =c\n\\end{align*}");
+    // A numbered equation gives a numbered align; undo restores it.
+    let (mut ed, _) = Editor::from_latex("\\begin{equation}x\\end{equation}");
+    run(&mut ed, "<ROW>");
+    assert_eq!(ed.latex(), "\\begin{align}\nx & \\\\\n & \n\\end{align}");
+    run(&mut ed, "<UNDO>");
+    assert_eq!(ed.latex(), "\\begin{equation}\nx\n\\end{equation}");
+}
+
+#[test]
+fn limits_numbering_and_swaps() {
+    // The operator after the cursor, else the one before, else the last.
+    let (mut ed, _) = Editor::from_latex("a\\sum_{i}");
+    assert!(ed.set_limits(Some(Some(false))));
+    assert_eq!(write_row(ed.formula().body()), "a\\sum\\nolimits_{i}");
+    assert!(ed.set_limits(Some(Some(true))));
+    assert_eq!(write_row(ed.formula().body()), "a\\sum\\limits_{i}");
+    assert!(ed.set_limits(Some(None)));
+    assert_eq!(write_row(ed.formula().body()), "a\\sum_{i}");
+    let (mut ed, _) = Editor::from_latex("\\int x");
+    run(&mut ed, "<HOME>");
+    assert!(ed.toggle_limits());
+    assert_eq!(write_row(ed.formula().body()), "\\int\\limits x");
+    let (mut ed, _) = Editor::from_latex("x+y");
+    assert!(!ed.toggle_limits());
+
+    // Numbers: display and equation, starred and unstarred.
+    let (mut ed, _) = Editor::from_latex("\\[x\\]");
+    assert!(ed.toggle_numbering() && ed.is_numbered());
+    assert_eq!(ed.latex(), "\\begin{equation}\nx\n\\end{equation}");
+    assert!(ed.toggle_numbering() && !ed.is_numbered());
+    assert_eq!(ed.latex(), "\\[\nx\n\\]");
+    let (mut ed, _) = Editor::from_latex("\\begin{align*}a&b\\end{align*}");
+    ed.toggle_numbering();
+    assert_eq!(ed.latex(), "\\begin{align}\na & b\n\\end{align}");
+    let (mut ed, _) = Editor::from_latex("$x$");
+    assert!(!ed.toggle_numbering());
+
+    // Swapping takes the cursor along.
+    let (mut ed, _) = Editor::from_latex("\\begin{matrix}a&b\\\\c&d\\end{matrix}");
+    run(&mut ed, "<L>");
+    ed.set_cursor(vec![miktexit_core::Step { node: 0, cell: 0 }, miktexit_core::Step { node: 0, cell: 0 }], 0, false);
+    ed.swap_column();
+    assert_eq!(write_row(ed.formula().body()), "\\begin{matrix}b & a\\\\ d & c\\end{matrix}");
+    ed.swap_row();
+    assert_eq!(write_row(ed.formula().body()), "\\begin{matrix}d & c\\\\ b & a\\end{matrix}");
+    ed.swap_row();
+    ed.swap_column();
+    assert_eq!(write_row(ed.formula().body()), "\\begin{matrix}d & c\\\\ b & a\\end{matrix}");
 }
 
 #[test]
@@ -372,6 +451,20 @@ fn a_macro_with_arguments_is_a_structure() {
     assert_eq!(typed_with(PREAMBLE, r"x\in \R y"), r"x\in\R y");
     // The optional argument is left out when typing.
     assert_eq!(typed_with(PREAMBLE, r"\pow x<R>y"), r"\pow{x}y");
+}
+
+#[test]
+fn a_macro_defined_with_delimiters_is_typed_like_any_other() {
+    let preamble = r"\def\pair(#1,#2){\langle #1,#2\rangle}
+\let\half\frac";
+    // The delimiters are written for the user; Tab moves between cells.
+    assert_eq!(typed_with(preamble, r"\pair a<TAB>b<R>+c"), r"\pair(a,b)+c");
+    // Left and Right walk through the cells in order.
+    assert_eq!(typed_with(preamble, r"\pair a<R>b<R>c<L><L><L>x"), r"\pair(a,xb)c");
+    // A comma typed into the first cell does not end it.
+    assert_eq!(typed_with(preamble, r"\pair a,b<TAB>c<R>"), r"\pair({a,b},c)");
+    // A name given with \let behaves as what it stands for.
+    assert_eq!(typed_with(preamble, r"\half 1<TAB>2<R>x"), r"\half{1}{2}x");
 }
 
 #[test]

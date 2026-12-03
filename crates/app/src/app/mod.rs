@@ -108,7 +108,8 @@ enum Deferred {
 
 /// The formula drawn into a texture, remade only when something changes.
 struct Canvas {
-    key: (String, u32, bool),
+    /// The LaTeX, the size, the theme, and whether TeX rejected a command.
+    key: (String, u32, bool, bool),
     texture: egui::TextureHandle,
     layout: Layout,
     /// Texture pixel where the layout's origin (left, baseline) is.
@@ -159,6 +160,9 @@ pub struct App {
     icons: Option<(bool, u32, HashMap<&'static str, egui::TextureHandle>)>,
     /// Small pictures of history entries.
     thumbs: HashMap<(String, bool), egui::TextureHandle>,
+    /// A drag out of the window has just ended. The mouse button was
+    /// released somewhere else, so the window has to be told.
+    release_pointer: bool,
     /// Asked for while the typesetter was still working.
     deferred: Option<Deferred>,
     /// When the user last typed or clicked; keeps the caret solid meanwhile.
@@ -232,6 +236,7 @@ impl App {
             goal_x: None,
             icons: None,
             thumbs: HashMap::new(),
+            release_pointer: false,
             deferred: None,
             last_activity: Instant::now(),
             view: None,
@@ -329,6 +334,18 @@ fn style(ctx: &egui::Context) {
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.ui(ctx);
+    }
+
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        if std::mem::take(&mut self.release_pointer) {
+            let pos = ctx.pointer_latest_pos().unwrap_or_default();
+            raw.events.push(egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: raw.modifiers,
+            });
+        }
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {

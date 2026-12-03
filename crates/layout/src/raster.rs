@@ -19,6 +19,14 @@ impl Palette {
     pub const DARK: Palette =
         Palette { normal: [232, 232, 238, 255], dim: [120, 130, 145, 255], unknown: [255, 120, 110, 255] };
 
+    /// The same colours, with commands the editor does not know drawn
+    /// quietly instead of in red. They may well be defined by a package
+    /// the preamble loads, which only TeX can tell.
+    pub fn trusting(self) -> Palette {
+        let dark = self.normal[0] > 128;
+        Palette { unknown: if dark { [120, 190, 215, 255] } else { [30, 110, 140, 255] }, ..self }
+    }
+
     fn color(&self, ink: Ink) -> Color {
         let c = match ink {
             Ink::Normal => self.normal,

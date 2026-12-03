@@ -22,6 +22,11 @@ pub enum Node {
     Group(Row),
     /// A command with arguments, e.g. `\frac{a}{b}` or `\sqrt[3]{x}`.
     Cmd { name: String, opt: Option<Row>, args: Vec<Row> },
+    /// A user macro written with delimiters between its arguments, as
+    /// defined by `\def\pair(#1,#2){...}` and used as `\pair(a,b)`.
+    /// `seps` holds the text before the first argument, between each two,
+    /// and after the last: one more entry than there are arguments.
+    Macro { name: String, seps: Vec<String>, args: Vec<Row> },
     /// Sub- and superscript attached to the preceding node.
     Script { sub: Option<Row>, sup: Option<Row> },
     /// `\left< ... \right>` with stretchy delimiters. A delimiter is stored
@@ -136,6 +141,7 @@ impl Node {
             Node::Char(_) | Node::Sym(_) | Node::Raw(_) => 0,
             Node::Group(_) | Node::Delim { .. } | Node::Text { .. } => 1,
             Node::Cmd { opt, args, .. } => args.len() + usize::from(opt.is_some()),
+            Node::Macro { args, .. } => args.len(),
             Node::Script { sub, sup } => usize::from(sub.is_some()) + usize::from(sup.is_some()),
             Node::Env { grid, .. } => grid.rows.iter().map(Vec::len).sum(),
         }
@@ -151,6 +157,7 @@ impl Node {
                 Some(_) => args.get(idx - 1),
                 None => args.get(idx),
             },
+            Node::Macro { args, .. } => args.get(idx),
             Node::Script { sub, sup } => match (sub, sup, idx) {
                 (Some(s), _, 0) => Some(s),
                 (Some(_), Some(p), 1) => Some(p),
@@ -170,6 +177,7 @@ impl Node {
                 Some(_) => args.get_mut(idx - 1),
                 None => args.get_mut(idx),
             },
+            Node::Macro { args, .. } => args.get_mut(idx),
             Node::Script { sub, sup } => match (sub, sup, idx) {
                 (Some(s), _, 0) => Some(s),
                 (Some(_), Some(p), 1) => Some(p),

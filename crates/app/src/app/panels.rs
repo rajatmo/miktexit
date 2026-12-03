@@ -127,7 +127,7 @@ impl App {
         let layout = Engine::new(font, (15.0 * ppp).round())
             .with_macros(&self.macros)
             .layout(&parse_formula_with(latex, &self.macros).value);
-        let palette = if dark { Palette::DARK } else { Palette::LIGHT };
+        let palette = if dark { Palette::DARK } else { Palette::LIGHT }.trusting();
         let (pixmap, _, _) = raster::render(&layout, font, 2.0, &palette, None);
         let image =
             egui::ColorImage::from_rgba_premultiplied([pixmap.width() as usize, pixmap.height() as usize], pixmap.data());
@@ -240,6 +240,7 @@ impl App {
             _ => Color32::WHITE,
         };
         let rect = ui.available_rect_before_wrap();
+        let mut drag_out = false;
         let border = ui.visuals().widgets.noninteractive.bg_stroke.color;
         ui.painter().rect(rect.shrink(0.5), 8.0, paper, Stroke::new(1.0_f32, border));
         let inner = rect.shrink(10.0);
@@ -268,14 +269,19 @@ impl App {
                 let natural = texture.size_vec2() / ui.ctx().pixels_per_point();
                 let fit = (inner.width() / natural.x).min(inner.height() / natural.y).min(1.0);
                 let tint = if *stale { Color32::from_white_alpha(90) } else { Color32::WHITE };
-                ui.painter().image(
-                    texture.id(),
-                    Rect::from_center_size(inner.center(), natural * fit),
-                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                    tint,
-                );
+                let shown = Rect::from_center_size(inner.center(), natural * fit);
+                ui.painter().image(texture.id(), shown, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), tint);
+                if crate::dragout::AVAILABLE && !*stale {
+                    let grip = ui.interact(shown.expand(6.0), ui.id().with("drag-out"), Sense::drag());
+                    drag_out = grip.drag_started();
+                    grip.on_hover_cursor(egui::CursorIcon::Grab)
+                        .on_hover_text(format!("Drag into another program, as {}", self.settings.drag.label()));
+                }
             }
         }
         ui.allocate_rect(rect, Sense::hover());
+        if drag_out {
+            self.drag_out();
+        }
     }
 }

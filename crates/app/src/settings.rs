@@ -4,6 +4,7 @@
 //! that text. The window knows neither the file nor its format.
 
 use miktexit_core::symbols;
+use miktexit_render::Format;
 use std::path::PathBuf;
 
 pub const DEFAULT_ZOOM: f32 = 30.0;
@@ -55,6 +56,8 @@ pub struct Settings {
     pub color: Option<[u8; 3]>,
     /// Colour behind them; transparent when `None`.
     pub background: Option<[u8; 3]>,
+    /// The kind of file that is dragged out of the window.
+    pub drag: Format,
 }
 
 impl Default for Settings {
@@ -73,6 +76,7 @@ impl Default for Settings {
             preamble: String::new(),
             color: None,
             background: None,
+            drag: Format::Svg,
         }
     }
 }
@@ -112,6 +116,7 @@ impl Settings {
                 "preamble" => s.preamble = unfold(value),
                 "color" => s.color = parse_colour(value),
                 "background" => s.background = parse_colour(value),
+                "drag" => s.drag = Format::from_extension(value).unwrap_or(Format::Svg),
                 _ => {}
             }
         }
@@ -121,7 +126,7 @@ impl Settings {
     pub fn to_text(&self) -> String {
         let flag = |b: bool| if b { "on" } else { "off" };
         format!(
-            "export_pt={}\nzoom={}\nsplit={}\ntoolbar={}\nsource={}\nsymbols={}\nhistory={}\npreview={}\nrecent={}\ntheme={}\npreamble={}\ncolor={}\nbackground={}\n",
+            "export_pt={}\nzoom={}\nsplit={}\ntoolbar={}\nsource={}\nsymbols={}\nhistory={}\npreview={}\nrecent={}\ntheme={}\npreamble={}\ncolor={}\nbackground={}\ndrag={}\n",
             self.export_pt,
             self.zoom,
             self.split,
@@ -135,6 +140,7 @@ impl Settings {
             fold(&self.preamble),
             colour_text(self.color),
             colour_text(self.background),
+            self.drag.extension(),
         )
     }
 

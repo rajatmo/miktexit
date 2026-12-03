@@ -60,9 +60,24 @@ One piece of text, three users, each taking only what it needs:
 
 `core` still has no dependencies and does no I/O: it is given the text.
 
+## The two largest modules
+
+`core::editor` and `layout::engine` were single files of about 1,500 lines each. Each is now a folder with one file per concern; the type and its shared helpers stay in `mod.rs`.
+
+| `core/src/editor/` | Concern |
+| --- | --- |
+| `mod.rs` | The editor's state, reading it, undo, replacing the formula, and which cell a movement enters |
+| `typing.rs`, `insert.rs` | Characters; commands, symbols and matrices by name, and completion |
+| `movement.rs`, `deleting.rs`, `clipboard.rs` | The cursor and selection; Backspace and Delete; copy, cut, paste |
+| `grids.rs`, `lyx.rs`, `keys.rs` | Rows and columns; operations behind LyX shortcuts; key scripts for tests |
+
+| `layout/src/engine/` | Concern |
+| --- | --- |
+| `mod.rs` | The result types, the box under construction, units, spacing between atoms |
+| `leaves.rs`, `rows.rs`, `nodes.rs` | Glyphs and stretchy glyphs; a row with its cursor positions and scripts; one node |
+| `command.rs`, `grids.rs`, `macros.rs` | Commands with arguments; matrices and alignments with their rules; the user's macros |
+
 ## Known debts
 
-- `core/src/editor.rs` (about 1,450 lines) still mixes cursor movement, selection, structural edits and the key-script runner. It is the next thing to split.
-- `layout/src/engine.rs` (about 1,390 lines) lays out every node kind in one file.
 - The window's parts are separate files but still methods on one `App` type that share its fields; they are not yet independent widgets.
 - `render::export` decides formats with a `match`.

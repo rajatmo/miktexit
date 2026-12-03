@@ -31,6 +31,11 @@ pub struct Macro {
     /// What the macro expands to. A parameter `#n` is a
     /// [`Node::Raw`](crate::model::Node::Raw) holding `#n`.
     pub body: Row,
+    /// For a macro defined with text between its parameters
+    /// (`\def\pair(#1,#2){...}`): the text before the first argument,
+    /// between each two, and after the last. `None` for the usual kind,
+    /// whose arguments are written in braces.
+    pub seps: Option<Vec<String>>,
 }
 
 /// What a parameter of a macro refers to.
@@ -81,12 +86,18 @@ impl Macros {
     /// Reads the definitions in a preamble. Never fails: what cannot be
     /// understood is skipped.
     pub fn parse(preamble: &str) -> Macros {
-        let found = Scanner::new(preamble).definitions();
+        let found = resolve_aliases(Scanner::new(preamble).definitions());
         // First the names and argument counts, so that bodies can use
         // macros defined further down, as LaTeX allows.
         let mut signatures = Macros::none();
         for d in &found {
-            signatures.set(Macro { name: d.name.clone(), args: d.args, default: d.default.as_ref().map(|_| Row::new()), body: Row::new() });
+            signatures.set(Macro {
+                name: d.name.clone(),
+                args: d.args,
+                default: d.default.as_ref().map(|_| Row::new()),
+                body: Row::new(),
+                seps: d.seps.clone(),
+            });
         }
         let mut macros = Macros::none();
         for d in found {
@@ -95,6 +106,7 @@ impl Macros {
                 body: parser::parse_macro_body(&d.body, &signatures),
                 name: d.name,
                 args: d.args,
+                seps: d.seps,
             });
         }
         macros
@@ -126,11 +138,45 @@ impl Macros {
 }
 
 /// A definition as found in the preamble, before its body is parsed.
+#[derive(Clone)]
 struct Definition {
     name: String,
     args: usize,
     default: Option<String>,
     body: String,
+    /// See [`Macro::seps`].
+    seps: Option<Vec<String>>,
+    /// For `\let\name\target`: the command this one stands for.
+    alias: Option<String>,
+}
+
+impl Definition {
+    fn plain(name: String, args: usize, default: Option<String>, body: String) -> Definition {
+        Definition { name, args, default, body, seps: None, alias: None }
+    }
+}
+
+/// Gives each `\let` the meaning its target has at that point: an earlier
+/// definition from the preamble, a built-in command with its arguments, or
+/// otherwise just the target's name.
+fn resolve_aliases(found: Vec<Definition>) -> Vec<Definition> {
+    let mut out: Vec<Definition> = Vec::new();
+    for d in found {
+        let Some(target) = d.alias.clone() else {
+            out.push(d);
+            continue;
+        };
+        let earlier = out.iter().rev().find(|e| e.name == target).cloned();
+        out.push(match (earlier, crate::commands::lookup(&target)) {
+            (Some(e), _) => Definition { name: d.name, ..e },
+            (None, Some(cmd)) if !cmd.opt => {
+                let params: String = (1..=cmd.args).map(|n| format!("{{#{n}}}")).collect();
+                Definition::plain(d.name, cmd.args, None, format!("\\{target}{params}"))
+            }
+            _ => Definition::plain(d.name, 0, None, format!("\\{target}")),
+        });
+    }
+    out
 }
 
 struct Scanner {
@@ -158,6 +204,7 @@ impl Scanner {
                     let found = match name.as_str() {
                         "newcommand" | "renewcommand" | "providecommand" | "DeclareRobustCommand" => self.newcommand(),
                         "def" | "gdef" => self.def(),
+                        "let" => self.let_(),
                         "DeclareMathOperator" => self.operator(),
                         "DeclarePairedDelimiter" => self.paired(),
                         _ => None,
@@ -319,7 +366,7 @@ impl Scanner {
         let default = if count > 0 { self.bracket() } else { None };
         let body = self.group()?;
         let args = count - usize::from(default.is_some());
-        Some(Definition { name, args, default, body })
+        Some(Definition::plain(name, args, default, body))
     }
 
     fn def(&mut self) -> Option<Definition> {
@@ -331,8 +378,10 @@ impl Scanner {
         if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphabetic()) {
             return None;
         }
-        // Parameters must be `#1#2...` with nothing between them.
+        // The parameter text: `#1#2...`, possibly with other text before,
+        // between and after the parameters, which a use must then repeat.
         let mut args = 0;
+        let mut seps = vec![String::new()];
         loop {
             match self.peek()? {
                 '{' => break,
@@ -343,13 +392,40 @@ impl Scanner {
                     }
                     args = digit;
                     self.pos += 2;
+                    seps.push(String::new());
                 }
-                c if c.is_whitespace() => self.pos += 1,
-                _ => return None,
+                '}' | '%' => return None,
+                c => {
+                    seps.last_mut().expect("never empty").push(c);
+                    self.pos += 1;
+                }
             }
         }
         let body = self.group()?;
-        Some(Definition { name, args, default: None, body })
+        let seps: Vec<String> = seps.iter().map(|s| s.trim().to_string()).collect();
+        let delimited = seps.iter().any(|s| !s.is_empty());
+        Some(Definition { seps: delimited.then_some(seps), ..Definition::plain(name, args, None, body) })
+    }
+
+    /// `\let\name\target` or `\let\name=\target`.
+    fn let_(&mut self) -> Option<Definition> {
+        self.skip_space();
+        if self.peek() != Some('\\') {
+            return None;
+        }
+        let name = self.control();
+        self.skip_space();
+        if self.peek() == Some('=') {
+            self.pos += 1;
+            self.skip_space();
+        }
+        if self.peek() != Some('\\') {
+            return None;
+        }
+        let target = self.control();
+        let letters = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphabetic());
+        (letters(&name) && letters(&target))
+            .then(|| Definition { alias: Some(target), ..Definition::plain(name, 0, None, String::new()) })
     }
 
     fn operator(&mut self) -> Option<Definition> {
@@ -358,14 +434,14 @@ impl Scanner {
         let text = self.group()?;
         // With a star the scripts go above and below in displays.
         let body = if limits { format!("\\mathop{{\\mathrm{{{text}}}}}") } else { format!("\\operatorname{{{text}}}") };
-        Some(Definition { name, args: 0, default: None, body })
+        Some(Definition::plain(name, 0, None, body))
     }
 
     fn paired(&mut self) -> Option<Definition> {
         let name = self.defined_name()?;
         let left = self.group()?;
         let right = self.group()?;
-        Some(Definition { name, args: 1, default: None, body: format!("{left} #1{right}") })
+        Some(Definition::plain(name, 1, None, format!("{left} #1{right}")))
     }
 }
 
@@ -416,11 +492,52 @@ mod tests {
     #[test]
     fn what_is_not_understood_is_skipped() {
         let m = Macros::parse(
-            "\\newcommand{\\a}\n\\def\\b(#1){x}\n\\newcommand{\\c@d}{x}\n\\newcommand{\\ok}{y}\n\\newcommand{\\open}{",
+            "\\newcommand{\\a}\n\\def\\b#2{x}\n\\newcommand{\\c@d}{x}\n\\newcommand{\\ok}{y}\n\\let\\e=5\n\\newcommand{\\open}{",
         );
         let names: Vec<&str> = m.iter().map(|m| m.name.as_str()).collect();
         assert_eq!(names, ["ok"]);
         assert!(Macros::parse("").is_empty());
+    }
+
+    #[test]
+    fn let_takes_the_meaning_its_target_has() {
+        let m = Macros::parse(
+            "\\newcommand{\\norm}[1]{\\lVert #1\\rVert}\n\\let\\n\\norm\n\\let\\half=\\frac\n\\let\\eps\\varepsilon\n\
+             \\renewcommand{\\norm}[1]{|#1|}",
+        );
+        // An earlier macro: its arguments and body, as they were then.
+        assert_eq!((m.get("n").unwrap().args, body(&m, "n")), (1, "\\lVert#1\\rVert".to_string()));
+        assert_eq!(body(&m, "norm"), "|#1|");
+        // A built-in command keeps its arguments; a symbol is just a name.
+        assert_eq!((m.get("half").unwrap().args, body(&m, "half")), (2, "\\frac{#1}{#2}".to_string()));
+        assert_eq!((m.get("eps").unwrap().args, body(&m, "eps")), (0, "\\varepsilon".to_string()));
+    }
+
+    #[test]
+    fn def_may_put_text_between_its_parameters() {
+        let m = Macros::parse("\\def\\pair(#1,#2){\\langle #1,#2\\rangle}\n\\def\\at#1\\to#2;{#1\\mapsto #2}\n\\def\\plain#1#2{#1#2}");
+        let pair = m.get("pair").unwrap();
+        assert_eq!((pair.args, pair.seps.clone()), (2, Some(vec!["(".into(), ",".into(), ")".into()])));
+        assert_eq!(m.get("at").unwrap().seps, Some(vec![String::new(), "\\to".into(), ";".into()]));
+        assert_eq!(m.get("plain").unwrap().seps, None);
+
+        use crate::parser::parse_row_with;
+        // A use is read back by the same text, and written the same way.
+        for (src, cells) in [("\\pair(a,b^{2})+1", 2), ("\\at x\\to y;", 2), ("\\at{x+1}\\to\\frac{1}{2};z", 2)] {
+            let row = parse_row_with(src, &m).value;
+            let Node::Macro { args, .. } = &row[0] else { panic!("{src}: {row:?}") };
+            assert_eq!(args.len(), cells, "{src}");
+            assert_eq!(parse_row_with(&write_row(&row), &m).value, row, "{src} written as {}", write_row(&row));
+        }
+        assert_eq!(write_row(&parse_row_with("\\pair ( a , b )", &m).value), "\\pair(a,b)");
+        // An argument holding the text that ends it is braced, which TeX
+        // takes off again; braces inside are respected when reading.
+        let row = parse_row_with("\\pair({a,b},c)", &m).value;
+        let Node::Macro { args, .. } = &row[0] else { panic!("{row:?}") };
+        assert_eq!((write_row(&args[0]), write_row(&args[1])), ("a,b".to_string(), "c".to_string()));
+        assert_eq!(write_row(&row), "\\pair({a,b},c)");
+        // Written some other way, it is left as a bare name.
+        assert!(matches!(&parse_row_with("\\pair{a}{b}", &m).value[0], Node::Sym(n) if n == "pair"));
     }
 
     #[test]

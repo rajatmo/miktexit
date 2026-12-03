@@ -8,12 +8,16 @@ impl App {
         let ppp = ui.ctx().pixels_per_point();
         let dark = ui.visuals().dark_mode;
         let em = (self.settings.zoom * ppp).round();
-        let key = (self.editor.latex(), em as u32, dark);
+        // A command the editor does not know is shown in red only once TeX
+        // has said it does not know it either.
+        let rejected = matches!(self.preview.state(), PreviewState::Failed(m) if m.contains("Undefined control sequence"));
+        let key = (self.editor.latex(), em as u32, dark, rejected);
         const MARGIN: f32 = 8.0;
 
         if self.canvas.as_ref().is_none_or(|c| c.key != key) {
             let layout = Engine::new(font, em).with_macros(&self.macros).layout(self.editor.formula());
             let palette = if dark { Palette::DARK } else { Palette::LIGHT };
+            let palette = if rejected { palette } else { palette.trusting() };
             let (pixmap, ox, oy) = raster::render(&layout, font, MARGIN * ppp, &palette, None);
             let image = egui::ColorImage::from_rgba_premultiplied(
                 [pixmap.width() as usize, pixmap.height() as usize],
@@ -155,7 +159,7 @@ impl App {
                     }
                 }
             });
-            if ui.button("Copy LaTeX").clicked() {
+            if ui.add(egui::Button::new("Copy LaTeX").shortcut_text("Ctrl+Shift+L")).clicked() {
                 menu_action = Some("latex");
                 ui.close_menu();
             }
@@ -279,7 +283,7 @@ impl App {
                     } else if !candidates.is_empty() {
                         ui.label(egui::RichText::new("Tab completes · Space inserts · Esc cancels").small().weak());
                     } else {
-                        ui.label(egui::RichText::new("Not a known command; it will be kept as typed").small().weak());
+                        ui.label(egui::RichText::new("Not known to the editor; kept as typed for TeX").small().weak());
                     }
                 });
             });

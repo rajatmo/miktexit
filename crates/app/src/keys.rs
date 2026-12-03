@@ -13,15 +13,22 @@ pub enum Action {
     Type(char),
     Root,
     Limits,
+    /// Limits above and below (`Some(true)`), to the side
+    /// (`Some(false)`), or the operator's default.
+    LimitsSet(Option<bool>),
+    /// Equation numbers on or off.
+    Number,
     ToggleDisplay,
     /// Change the outer environment: `""` inline, `"display"`, or a name.
     Hull(&'static str),
     RowAdd,
     RowDelete,
     RowCopy,
+    RowSwap,
     ColumnAdd,
     ColumnDelete,
     ColumnCopy,
+    ColumnSwap,
 }
 
 /// A key sequence in progress.
@@ -39,6 +46,10 @@ pub enum Prefix {
     Column,
     /// Alt+M W
     Row,
+    /// Alt+M Shift+L
+    Limits,
+    /// Alt+C
+    Font,
 }
 
 pub enum Outcome {
@@ -54,6 +65,7 @@ const GREEK: &[(char, &str)] = &[
     ('m', "mu"), ('n', "nu"), ('o', "omega"), ('p', "pi"), ('q', "vartheta"), ('r', "rho"),
     ('s', "sigma"), ('t', "tau"), ('u', "upsilon"), ('v', "theta"), ('w', "omega"), ('x', "xi"),
     ('y', "psi"), ('z', "zeta"),
+    ('I', "iota"), ('J', "epsilon"), ('Q', "vartheta"),
     ('D', "Delta"), ('E', "varepsilon"), ('F', "Phi"), ('G', "Gamma"), ('L', "Lambda"),
     ('O', "Omega"), ('W', "Omega"), ('P', "Pi"), ('R', "varrho"), ('S', "Sigma"),
     ('T', "varsigma"), ('U', "Upsilon"), ('V', "Theta"), ('X', "Xi"), ('Y', "Psi"),
@@ -84,10 +96,12 @@ pub fn resolve(prefix: Prefix, key: char) -> Outcome {
             'm' => Insert("text"),
             'd' => ToggleDisplay,
             'l' => Limits,
+            'L' => return Outcome::Prefix(Prefix::Limits),
+            'n' | 'N' => Number,
             ' ' => Insert(","),
             '"' => Insert("ddot"),
             'h' => Insert("hat"),
-            '`' => Insert("grave"),
+            '`' | '\\' => Insert("grave"),
             '/' => Insert("acute"),
             '&' => Insert("tilde"),
             '-' => Insert("bar"),
@@ -97,7 +111,7 @@ pub fn resolve(prefix: Prefix, key: char) -> Outcome {
             'v' => Insert("vec"),
             '_' => Insert("underline"),
             'b' => Insert("overline"),
-            '\'' => Type('\''),
+            '\'' => Insert("prime"),
             '(' => Delims("(", ")"),
             '[' => Delims("[", "]"),
             '{' => Delims("\\{", "\\}"),
@@ -123,12 +137,31 @@ pub fn resolve(prefix: Prefix, key: char) -> Outcome {
             'i' => ColumnAdd,
             'd' => ColumnDelete,
             'c' => ColumnCopy,
+            's' => ColumnSwap,
             _ => return Outcome::Unknown,
         },
         Prefix::Row => match key {
             'i' => RowAdd,
             'd' => RowDelete,
             'c' => RowCopy,
+            's' => RowSwap,
+            _ => return Outcome::Unknown,
+        },
+        Prefix::Limits => match key {
+            'l' => LimitsSet(Some(true)),
+            'n' => LimitsSet(Some(false)),
+            ' ' => LimitsSet(None),
+            _ => return Outcome::Unknown,
+        },
+        Prefix::Font => match key {
+            'b' => Insert("boldsymbol"),
+            'c' => Insert("mathbb"),
+            'e' => Insert("mathcal"),
+            'r' => Insert("mathrm"),
+            's' => Insert("mathsf"),
+            'u' => Insert("underline"),
+            'm' => Insert("text"),
+            ' ' => Insert("textnormal"),
             _ => return Outcome::Unknown,
         },
     };
@@ -146,7 +179,7 @@ pub fn hints(prefix: Prefix) -> (&'static str, &'static [(&'static str, &'static
                 ("X", "subscript"), ("U", "sum"), ("I", "integral"), ("Y", "contour integral"),
                 ("P", "∂"), ("8", "∞"), ("+", "±"), ("=", "≠"),
                 ("( [ { < |", "delimiters"), ("M", "text"), ("D", "inline / display"),
-                ("L", "limits"), ("Space", "thin space"), ("H", "hat"), ("V", "vector"),
+                ("L", "limits"), ("Shift+L …", "set limits"), ("N", "number"), ("Space", "thin space"), ("H", "hat"), ("V", "vector"),
                 ("-", "bar"), (".", "dot"), ("\"", "double dot"), ("&", "tilde"),
                 ("B", "overline"), ("G …", "Greek letter"), ("T …", "formula type"),
                 ("W …", "row"), ("C …", "column"),
@@ -165,8 +198,18 @@ pub fn hints(prefix: Prefix) -> (&'static str, &'static [(&'static str, &'static
             "Alt+M T",
             &[("I", "inline"), ("D", "display"), ("A", "align"), ("G", "gather"), ("M", "multline"), ("E", "eqnarray")],
         ),
-        Prefix::Column => ("Alt+M C", &[("I", "add column"), ("D", "delete column"), ("C", "copy column")]),
-        Prefix::Row => ("Alt+M W", &[("I", "add row"), ("D", "delete row"), ("C", "copy row")]),
+        Prefix::Column => {
+            ("Alt+M C", &[("I", "add column"), ("D", "delete column"), ("C", "copy column"), ("S", "swap with next")])
+        }
+        Prefix::Row => ("Alt+M W", &[("I", "add row"), ("D", "delete row"), ("C", "copy row"), ("S", "swap with next")]),
+        Prefix::Limits => ("Alt+M Shift+L", &[("L", "above and below"), ("N", "to the side"), ("Space", "default")]),
+        Prefix::Font => (
+            "Alt+C",
+            &[
+                ("B", "bold symbol"), ("C", "blackboard"), ("E", "calligraphic"), ("R", "roman"),
+                ("S", "sans serif"), ("U", "underline"), ("M", "text"), ("Space", "normal text"),
+            ],
+        ),
     }
 }
 
@@ -178,7 +221,9 @@ pub const REFERENCE: &[(&str, &[(&str, &str)])] = &[
             ("\\name", "Command or symbol; Tab completes, Space inserts"),
             ("^   _", "Superscript, subscript"),
             ("'", "Prime"),
-            ("Space", "Leave the current structure; at the top level, a space that widens when pressed again"),
+            ("Space", "Leave the current structure; after a space, widen that space"),
+            ("\\{", "A TeX group around the selection; { alone is the visible brace"),
+            ("Ctrl+Enter", "Break the line here; a one-line formula becomes an align"),
             ("Ctrl+Space", "Thin space"),
             ("Ctrl+M", "Text inside the formula"),
         ],
@@ -200,7 +245,7 @@ pub const REFERENCE: &[(&str, &[(&str, &str)])] = &[
         &[
             ("Backspace, Delete", "Delete; a structure is selected first, then deleted"),
             ("Ctrl+Backspace, Ctrl+Delete", "Delete a whole structure at once"),
-            ("Ctrl+K", "Delete to the end of the cell"),
+            ("Ctrl+K", "Delete the row of a matrix; elsewhere, to the end of the cell"),
             ("Backspace at the front of a cell", "Remove the structure, keep its contents"),
         ],
     ),
@@ -230,7 +275,9 @@ pub const REFERENCE: &[(&str, &[(&str, &str)])] = &[
             ("Ctrl+Z, Ctrl+Y", "Undo, redo"),
             ("Ctrl+C, Ctrl+X, Ctrl+V", "Copy, cut and paste LaTeX"),
             ("Ctrl+Shift+C", "Copy the typeset image"),
-            ("Ctrl+S", "Save as SVG"),
+            ("Ctrl+Shift+L", "Copy the LaTeX of the whole equation"),
+            ("Ctrl+S", "Save as PDF"),
+            ("Ctrl+O", "Open the equation in a picture"),
             ("Ctrl+ +, Ctrl+ -, Ctrl+0", "Zoom in, out, reset"),
         ],
     ),

@@ -50,7 +50,7 @@ impl App {
                     self.copy_as(Format::Svg);
                 }
                 ui.menu_button("Copy equation as", |ui| self.format_menu(ui, true));
-                if ui.button("Copy LaTeX").clicked() {
+                if ui.add(egui::Button::new("Copy LaTeX").shortcut_text("Ctrl+Shift+L")).clicked() {
                     ui.close_menu();
                     self.copy_latex();
                 }

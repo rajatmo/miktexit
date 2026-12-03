@@ -12,7 +12,9 @@ const PREAMBLE: &str = r"\newcommand{\R}{\mathbb{R}}
 \newcommand{\drop}[2]{#1}
 \newcommand{\dnorm}[1]{\norm{\norm{#1}}}
 \newcommand{\loop}{x\loop}
-\DeclareMathOperator*{\argmax}{arg\,max}";
+\DeclareMathOperator*{\argmax}{arg\,max}
+\def\ip(#1,#2){\langle #1,#2\rangle}
+\let\half\frac";
 
 fn all_rows(f: &Formula) -> Vec<(Path, usize)> {
     fn walk(row: &Row, path: &Path, out: &mut Vec<(Path, usize)>) {
@@ -75,6 +77,8 @@ fn a_macro_is_drawn_as_its_expansion() {
         (r"\pow{x}", r"{x^{2}}"),
         (r"\pow[n]{x}", r"{x^{n}}"),
         (r"\dnorm{y}", r"\left\lVert \left\lVert y\right\rVert\right\rVert"),
+        (r"\ip(a,b)", r"{\langle a,b\rangle}"),
+        (r"\half{1}{2}", r"\frac{1}{2}"),
     ] {
         let (_, layout) = fx.with(used);
         assert!(!unknown_ink(&layout), "{used} is drawn as an unknown command");
@@ -99,6 +103,9 @@ fn the_cursor_can_go_into_every_argument() {
         r"\drop{a}{b}",
         r"\dnorm{\norm{y}_2}",
         r"\sum_{i}\pair{x_i}{\norm{y}}",
+        r"\ip(x,\norm{y})",
+        r"\ip(,)",
+        r"\half{\ip(a,b)}{2}",
     ] {
         let (f, layout) = fx.with(src);
         let rows = all_rows(&f);

@@ -1,0 +1,114 @@
+# Parity with LyX's equation editor
+
+The goal is that someone used to LyX's math editor finds every key, command and behaviour here. This list comes from reading LyX 2.5's source (`lib/bind/math.bind`, `cua.bind`, `src/mathed/InsetMathNest.cpp`, `InsetMathGrid.cpp`, `InsetMathHull.cpp`, `lib/ui/*.inc`, `lib/symbols`) against miktexit, on 2026-12-03. It is not finished: the open items below are what stands between the editor and full parity.
+
+Out of scope, as they belong to LyX's documents and not to one equation: references and labels, change tracking, instant preview, regular-expression mode, and the computer-algebra functions.
+
+## Done
+
+| LyX | Here |
+| --- | --- |
+| Alt+M f, s, r, x, e, u, i, y, p, 8, d, l, +, =, Space; accents; delimiters; Greek; formula type; add, delete, copy row and column | Same keys |
+| Alt+M g Shift+I, Shift+J, Shift+Q | iota, epsilon, vartheta |
+| Alt+M Shift+L then l, n, Space (`math-limits`) | Limits above and below, to the side, default |
+| `math-limits` acts on the operator after the cursor, else before it, else the last in the cell | Same |
+| Alt+M n, Ctrl+Alt+N (`math-number-toggle`) | Numbers on or off: `\[ \]` ↔ `equation`, `align*` ↔ `align` |
+| Alt+M c s, Alt+M w s | Swap column, swap row |
+| Alt+M backslash, Alt+M apostrophe | Grave accent, `\prime` |
+| Alt+C b, c, e, r, s, u, m, Space | boldsymbol, mathbb, mathcal, mathrm, mathsf, underline, text, textnormal |
+| Ctrl+E, Ctrl+U, Ctrl+Shift+P | `\mathcal`, `\underline`, `\mathtt` |
+| Ctrl+K in a grid | Deletes the row |
+| Ctrl+Insert, Shift+Insert, Shift+Delete | Copy, paste, cut |
+| Space at the top level does nothing; after a space it widens it | Same, through `\,` `\:` `\;` `\quad` `\qquad` `\ ` `\!` `\negmedspace` `\negthickspace` |
+| `\{` is a TeX group around the selection; `{` alone is the visible brace | Same |
+| `\\` typed gives `\backslash`, `\^` gives `\mathcircumflex`, `\ ` the control space, `~` gives `\sim` | Same |
+| `{` straight after a command without arguments opens a TeX group | Same |
+| Ctrl+Enter: a one-line formula becomes `align`, split at its first relation; the line breaks at the cursor and what is right of it moves down | Same |
+| Left and Right do not enter scripts; structures are deleted in two steps; Tab wraps to the first cell | Same |
+| `\hline`, and `\|` in an array's column specification | Drawn; no keys to edit them yet (see below) |
+| Macros from `\newcommand` and relatives | Read from the preamble, also `\def` with delimiters and `\let`; not editable in the formula (see below) |
+
+## Open
+
+Sizes are rough: S a few hours, M a day or so, L several days.
+
+### Keys and commands
+
+| LyX | What is missing | Size |
+| --- | --- | --- |
+| Alt+M m, Ctrl+M (`math-mode`) inside text | LyX inserts `\ensuremath`; here another `\text` is nested | S |
+| Alt+M Shift+N (`math-number-line-toggle`) | Numbering one line of an align (`\nonumber`) | M |
+| Alt+M o 1–9 | Macro argument placeholders | with macro editing |
+| Alt+M c a/e/z/x, Alt+M w a/e/z/x | Add and delete vertical and horizontal lines | M |
+| Alt+M w t/m/b, Alt+M c l/m/r | Vertical alignment of a grid, alignment of a column | M |
+| Alt+M underscore | `\underbar` (here `\underline`) | S |
+| Ctrl+Shift+`*`, Ctrl+Shift+`_` | Unfold and fold a macro | with macro editing |
+| Ctrl+L (`ert-insert`) | Same as typing `\` | S |
+| Ctrl+Left, Ctrl+Right | LyX skips a run of atoms of one class; here one node | S |
+| Ctrl+Alt+Home, Ctrl+Alt+End | Start and end of the enclosing structure | S |
+| Ctrl+Shift+V | Paste verbatim | S |
+| Ctrl+Alt+Space, Ctrl+Shift+Space | Normal and thin space commands | S |
+| Ctrl+I, Ctrl+Alt+I | Space settings on a space under the cursor | with the space dialog |
+| `math-bigdelim`, `\bigl(` … `\Biggr)` | Fixed-size delimiters, typed and from a dialog | M |
+| `math-font-style`, `math-size` | The style panel: `\displaystyle` … and `\tiny` … `\Huge` | M |
+| `math-mutate` | alignat and flalign from keys and menus; numbered variants | S |
+| `math-matrix`, `math-ams-matrix` | A dialog for size, alignment and decoration | M |
+| `dialog-show mathdelimiter` | Any pair of delimiters, one side empty | M |
+| `cell-split` | Split a cell at the cursor | S |
+| Font keys | In LyX they switch the font off again inside that font; here they only wrap | S |
+
+### Behaviour
+
+| LyX | Here | Size |
+| --- | --- | --- |
+| Space cycle also has `\hfill`, `\hspace*{}`, `\hspace{}` | Named spaces only | M |
+| `\%` makes a comment | `\%` is the visible sign | S |
+| `\#` then a digit is a macro argument | Not available | with macro editing |
+| Starred names are kept when the starred form is known (`\tag*`, `\hspace*`) | The name ends at `*` | S |
+| Text typed in math that only exists in text mode is wrapped in `\text` | Inserted as it is | M |
+| In `\text`: double spaces are dropped, `^` and `~` become text characters, `\` starts a command | Every character is literal | M |
+| Backspace at the front of a cell keeps only that cell | Keeps all cells | S |
+| Delete at the end of a cell joins the next cell or row, or removes an empty row | Does nothing | M |
+| Home and End go to the cell, then the row, then the first cell | Cell, then the outermost row | S |
+| Several grid cells can be selected together; a paste is spread over cells | A selection stays in one cell; a pasted grid is wrapped in `aligned` | L |
+| Auto-correction (`lib/autocorrect`, off by default) | None | M |
+
+### Toolbar, panels and menus
+
+- A delimiter dialog and a matrix dialog.
+- Panels for spaces and phantoms, styles, fraction kinds (`\nicefrac`, `\unitfrac`, `\tfrac`, `\dfrac`, `\cfrac`, binomials), all fonts, text kinds, decorations, dots, fixed-size delimiters.
+- Edit › Math: numbering, a limits submenu, text properties, split cell, lines above, below, left and right.
+- Insert › Math: array, alignedat, gathered, split.
+- Context menu: rows and columns with alignment and lines; a space's kind and length by right-click.
+
+### Structures the editor has no cell-based support for
+
+`\big` delimiters; `\fbox`, `\framebox`, `\makebox`; `\cancelto`; `\color` and `\normalcolor`; comments; `\ensuremath`; `\kern`, `\mkern`, `\mspace`, `\hspace`, `\hfill`; `\lefteqn`; `\sideset`; `tabular`; `\tiny` … `\Huge`; XY-matrix, `Diagram` and `CD`.
+
+Partly supported: decorations (`\underbar`, `\ddddot`, `\utilde`, `\underleftrightarrow`, `\uline`, `\uuline`, `\uwave` missing); fractions (`\nicefrac`, `\unitfrac`, `\cfracleft`, `\cfracright` missing); extensible arrows (2 of 15); phantoms and `\smash` variants, `\mathclap` family; three-argument `\stackrel`; fonts (`\mathds`, `\frak`, `\emph`); `lgathered`, `rgathered`; `\shortintertext`; per-line numbers and `\tag*`; array column alignment.
+
+All of these survive unchanged when they appear in LaTeX typed or pasted: they are kept as written and typeset by TeX. What is missing is editing them as structures.
+
+### Macros in the formula
+
+LyX defines macros inside the document, shows them folded or unfolded, and edits their arguments (nine `math-macro-*-param` functions, the macro template toolbar). Here macros are defined in the preamble only. Size: L.
+
+### Symbols
+
+LyX's `lib/symbols` has 1582 names; 611 are particle-physics macros. Outside those, about 480 have no entry here, so they are typeset correctly but drawn as their name in the editor:
+
+- wasysym (112) and stmaryrd (about 112)
+- AMS negated relations (45): `\lneq`, `\nleqslant`, `\subsetneqq`, …
+- other AMS (28): `\lesseqgtr`, `\curlyeqprec`, `\lhd`, …
+- esint integrals (28): `\fint`, `\ointclockwise`, …
+- mathtools colons (14): `\coloneqq`, …
+- italic capital Greek (11): `\varGamma` …
+- `\not`, `\mod`, `\pod`, `\Join`, `\slash`, …
+
+Each needs a table entry and a glyph in the math font. Size: M for the common families.
+
+## Not compared yet
+
+- Up and Down (`Cursor::upDownInMath`) against `vertical_target`.
+- Whether every font key switches off when used inside its own font.
+- Glyph coverage of Latin Modern Math for the missing symbols.

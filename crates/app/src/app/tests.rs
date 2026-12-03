@@ -484,6 +484,33 @@ fn a_picture_brings_its_preamble_to_a_session() {
 }
 
 #[test]
+fn the_latex_is_copied_with_one_key() {
+    let mut h = Harness::new("");
+    h.text("x^2");
+    h.key(Key::L, Modifiers { shift: true, ..ctrl() });
+    assert_eq!(h.clipboard.0.borrow().text.as_deref(), Some("\\[\nx^{2}\n\\]"));
+    assert_eq!(h.app.status, "LaTeX copied");
+    // No picture was needed for it.
+    assert!(h.clipboard.0.borrow().picture.is_none());
+}
+
+#[test]
+fn an_unknown_command_turns_red_only_when_tex_rejects_it() {
+    let mut h = Harness::new("\\[\\notacommand\\]");
+    h.frame(Vec::new(), NONE);
+    // Not typeset yet: it may be something a package defines.
+    assert!(!h.app.canvas.as_ref().expect("canvas").key.3);
+    h.settle();
+    assert!(h.app.preview.current().is_some());
+    assert!(!h.app.canvas.as_ref().expect("canvas").key.3);
+    // TeX says it is undefined.
+    h.app.editor.set_latex("\\[\\broken\\]");
+    h.settle();
+    h.frame(Vec::new(), NONE);
+    assert!(h.app.canvas.as_ref().expect("canvas").key.3);
+}
+
+#[test]
 fn colours_reach_the_typesetter() {
     let mut h = Harness::new("x");
     h.settle();

@@ -4,7 +4,7 @@ exclude = ["integration"]
 members = ["crates/core", "crates/layout", "crates/render", "crates/embed", "crates/cli", "crates/app"]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 # Provisional: permissive licensing chosen "for now", to be finalised.
 license = "MIT OR Apache-2.0"

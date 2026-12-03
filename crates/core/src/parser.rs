@@ -379,6 +379,85 @@ impl<'m> Parser<'m> {
         }
     }
 
+    /// The arguments of a macro defined with text between its parameters.
+    /// `seps` is that text: before the first argument, between each two,
+    /// and after the last. `None`, with nothing consumed, if the source
+    /// does not follow the pattern.
+    fn parse_delimited(&mut self, seps: &[String]) -> Option<Vec<Row>> {
+        let start = self.pos;
+        let count = seps.len().saturating_sub(1);
+        let mut args = Vec::with_capacity(count);
+        for (i, sep) in seps.iter().enumerate() {
+            if !sep.is_empty() {
+                self.skip_space();
+                if !self.eat(sep) {
+                    self.pos = start;
+                    return None;
+                }
+            }
+            if i == count {
+                break;
+            }
+            let next = &seps[i + 1];
+            if next.is_empty() {
+                // Nothing marks its end: one token or one group, as usual.
+                args.push(self.parse_arg());
+                continue;
+            }
+            let Some(end) = self.find_at_depth_zero(next) else {
+                self.pos = start;
+                return None;
+            };
+            let text: String = self.src[self.pos..end].iter().collect();
+            let mut sub = Parser::new(text.trim(), self.macros);
+            sub.params = self.params;
+            let mut arg = parse_fragment(sub);
+            self.warnings.append(&mut arg.warnings);
+            // TeX takes one pair of braces off an argument that is wholly
+            // inside them.
+            if let [Node::Group(inner)] = &arg.value[..] {
+                arg.value = inner.clone();
+            }
+            args.push(arg.value);
+            self.pos = end;
+        }
+        Some(args)
+    }
+
+    /// Consumes `text` if it is next.
+    fn eat(&mut self, text: &str) -> bool {
+        let want: Vec<char> = text.chars().collect();
+        if self.src[self.pos..].starts_with(&want) {
+            self.pos += want.len();
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Where `text` next appears outside any braces, from the current
+    /// position.
+    fn find_at_depth_zero(&self, text: &str) -> Option<usize> {
+        let want: Vec<char> = text.chars().collect();
+        let mut depth = 0usize;
+        let mut i = self.pos;
+        while i < self.src.len() {
+            if depth == 0 && self.src[i..].starts_with(&want) {
+                return Some(i);
+            }
+            match self.src[i] {
+                // An escaped character is never a brace or part of the
+                // text looked for, unless that text starts with it.
+                c if c == char::from(92) => i += 1,
+                '{' => depth += 1,
+                '}' => depth = depth.checked_sub(1)?,
+                _ => {}
+            }
+            i += 1;
+        }
+        None
+    }
+
     /// `#n` at the current position.
     fn param_ahead(&self) -> Option<String> {
         let text: String = self.src.get(self.pos..self.pos + 2)?.iter().collect();
@@ -513,7 +592,14 @@ impl<'m> Parser<'m> {
             _ => {
                 if let Some(m) = self.macros.get(&name) {
                     // The user's definition wins over a built-in one.
-                    if m.takes_arguments() {
+                    if let Some(seps) = m.seps.clone() {
+                        match self.parse_delimited(&seps) {
+                            Some(args) => row.push(Node::Macro { name, seps, args }),
+                            // Not written the way it was defined: TeX will
+                            // say so; here the name is kept as it is.
+                            None => row.push(Node::Sym(name)),
+                        }
+                    } else if m.takes_arguments() {
                         let (wants_opt, count) = (m.default.is_some(), m.args);
                         let opt = if wants_opt { self.parse_optional() } else { None };
                         let args = (0..count).map(|_| self.parse_arg()).collect();

@@ -11,6 +11,7 @@ mod app;
 mod clipboard;
 #[cfg(not(windows))]
 mod desktop;
+mod dragout;
 mod history;
 mod keys;
 mod paths;

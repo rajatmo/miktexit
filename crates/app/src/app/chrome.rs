@@ -95,10 +95,14 @@ impl App {
                 ui.menu_button("Other formats…", |ui| {
                     ui.menu_button("Copy as", |ui| self.format_menu(ui, true));
                     ui.menu_button("Save as", |ui| self.format_menu(ui, false));
-                    ui.separator();
-                    if ui.button("Copy LaTeX").clicked() {
-                        ui.close_menu();
-                        self.copy_latex();
+                    if crate::dragout::AVAILABLE {
+                        ui.menu_button("Dragging out gives", |ui| {
+                            for f in [Format::Svg, Format::Pdf, Format::Png, Format::Jpeg, Format::Eps] {
+                                if ui.radio_value(&mut self.settings.drag, f, f.label()).on_hover_text(f.description()).clicked() {
+                                    ui.close_menu();
+                                }
+                            }
+                        });
                     }
                 });
                 if ui
@@ -107,6 +111,13 @@ impl App {
                     .clicked()
                 {
                     self.save_as(Format::Pdf);
+                }
+                if ui
+                    .add(egui::Button::new("Copy LaTeX"))
+                    .on_hover_text("Copy the LaTeX of the equation, with its delimiters  (Ctrl+Shift+L)")
+                    .clicked()
+                {
+                    self.copy_latex();
                 }
                 // The main button: Done in a host's session, otherwise Copy.
                 let primary = |text: &str| egui::Button::new(egui::RichText::new(text).color(Color32::WHITE)).fill(ACCENT);

@@ -82,17 +82,17 @@ sh installer/appimage/build.sh
 builds `dist/miktexit-<version>-x86_64.AppImage` (the script's header says where to get `appimagetool`). It holds the two programs and does not bundle TeX. Run it to open the editor; `--cli` as the first argument runs `miktexit-cli`:
 
 ```sh
-./miktexit-0.2.0-x86_64.AppImage --cli render 'E=mc^2' --out eq.png
+./miktexit-0.3.0-x86_64.AppImage --cli render 'E=mc^2' --out eq.png
 ```
 
 An AppImage is a single file, so nothing adds it to the applications menu. It can do that itself, and undo it:
 
 ```sh
-./miktexit-0.2.0-x86_64.AppImage --install-desktop-entry
+./miktexit-0.3.0-x86_64.AppImage --install-desktop-entry
 ```
 
 ```sh
-./miktexit-0.2.0-x86_64.AppImage --remove-desktop-entry
+./miktexit-0.3.0-x86_64.AppImage --remove-desktop-entry
 ```
 
 Both are built by GitHub Actions on every push, and published as a release when a tag `v<version>` is pushed. The MSI is signed there when the repository has the secrets `SIGNING_PFX_BASE64` and `SIGNING_PASSWORD`.
@@ -106,7 +106,7 @@ The icon is drawn in TikZ, in `installer/icon/icon.tex`; `python installer/icon/
 
 ## Using the editor
 
-The keys follow LyX's math editor. F1 in the app lists all of them.
+The keys follow LyX's math editor, and the aim is full parity with it: [docs/lyx-parity.md](docs/lyx-parity.md) lists what matches and what is still open. F1 in the app lists all keys.
 
 | To do this | Type |
 | --- | --- |
@@ -117,12 +117,15 @@ The keys follow LyX's math editor. F1 in the app lists all of them.
 | Move between numerator and denominator, or scripts | Up, Down |
 | Move over a whole structure | Ctrl+Left, Ctrl+Right |
 | Next cell of a fraction or matrix | Tab |
-| A space; press again to widen it | Space at the top level |
+| A space; press Space after it to widen it | Ctrl+Space |
 | Wrap something in a fraction, root or delimiters | Select it, then insert the structure |
-| New row | Ctrl+Enter |
+| Break the line at the cursor; a one-line formula becomes an align | Ctrl+Enter |
+| A TeX group `{…}` | `\{`; a `{` typed alone is the visible brace |
+| A font: calligraphic, underline, typewriter; more after Alt+C | Ctrl+E, Ctrl+U, Ctrl+Shift+P |
+| Equation numbers on or off | Alt+M, N |
 | Remove a structure but keep its contents | Backspace at the front of one of its cells |
 
-After Alt+M the app shows what each following key does. Backspace on a whole structure selects it first and deletes it on the second press. Editing the LaTeX pane updates the editor, and the other way round. LaTeX the editor does not understand is kept as it is and shown in red.
+After Alt+M the app shows what each following key does. Backspace on a whole structure selects it first and deletes it on the second press. Editing the LaTeX pane updates the editor, and the other way round. LaTeX the editor does not understand is kept as it is, and shown in red once TeX has rejected it; a command that a package in the preamble defines is drawn as its name.
 
 ## Preamble and macros
 
@@ -135,7 +138,7 @@ After Alt+M the app shows what each following key does. Backspace on a whole str
 ```
 
 - The editor reads the definitions. A macro with arguments becomes a structure with a cell for each (`\norm` then Space puts the cursor inside the bars), it is drawn as what it expands to, and it is offered when completing a command name.
-- Understood: `\newcommand`, `\renewcommand`, `\providecommand`, `\def` with plain `#1#2` parameters, `\DeclareMathOperator` and `\DeclarePairedDelimiter`. Everything else is passed to LaTeX untouched.
+- Understood: `\newcommand`, `\renewcommand`, `\providecommand`, `\def` (also with text between its parameters, as in `\def\ip(#1,#2){…}`, used as `\ip(a,b)`), `\let`, `\DeclareMathOperator` and `\DeclarePairedDelimiter`. Everything else is passed to LaTeX untouched.
 - Exported PDF, SVG, PNG and JPEG pictures carry the preamble along with the equation.
 - `miktexit --preamble FILE` uses a preamble for that window only.
 
@@ -146,6 +149,8 @@ After Alt+M the app shows what each following key does. Backspace on a whole str
 | Copy | SVG | Ctrl+Shift+C | PDF, PNG, JPEG, TIFF, BMP, EPS, DVI, LaTeX document |
 | Save | PDF | Ctrl+S | SVG, PNG, JPEG, TIFF, BMP, EPS, DVI, LaTeX document |
 
+- **Copy LaTeX** (Ctrl+Shift+L) copies the LaTeX of the whole equation, with its delimiters.
+- On Windows the typeset result can be dragged from the preview into another program. Other formats… › Dragging out gives chooses the file type (SVG by default).
 - A copy carries fallbacks: SVG also puts a PNG and a bitmap on the clipboard, so it pastes into programs that do not take SVG.
 - PDF, EPS and DVI are copied as a file, which pastes into Explorer, mail and office programs.
 - Every format is cropped to the equation. In the save dialog the file type follows the extension.
@@ -200,9 +205,9 @@ The window can be driven for testing: `--keys "<script>"` types into the editor 
 
 ## Not done yet
 
-- Vertical lines in arrays
-- Macros with delimited parameters (`\def\x(#1){…}`), `\let`, and new environments; commands that come from a package in the preamble are typeset correctly but shown in red in the editor
-- Dragging the result out of the window into another program; EMF export
+- Full parity with LyX's equation editor: see [docs/lyx-parity.md](docs/lyx-parity.md) for the open items
+- New environments defined in the preamble; commands that come from a package are typeset correctly but drawn as their name in the editor
+- Dragging the result out on Linux; EMF export
 - C interface for programs not written in Rust; plug-ins for particular office suites
 - A signed installer: the build signs when given a certificate (see `installer/build.ps1`), but there is no certificate yet
 

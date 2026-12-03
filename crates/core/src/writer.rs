@@ -114,6 +114,27 @@ impl Writer {
                     self.braced(a);
                 }
             }
+            Node::Macro { name, seps, args } => {
+                self.control(name);
+                for i in 0..=args.len() {
+                    let sep = seps.get(i).map_or("", String::as_str);
+                    if !sep.is_empty() {
+                        self.raw(sep);
+                        self.pending_space = ends_with_control_word(sep);
+                    }
+                    let Some(arg) = args.get(i) else { break };
+                    // An argument ends at the text that follows it. Braces
+                    // are needed when nothing follows, and when the argument
+                    // itself holds that text: TeX takes them off again.
+                    let next = seps.get(i + 1).map_or("", String::as_str);
+                    let inner = write_row(arg);
+                    if next.is_empty() || inner.contains(next) {
+                        self.braced(arg);
+                    } else {
+                        self.row(arg);
+                    }
+                }
+            }
             Node::Script { sub, sup } => {
                 if let Some(s) = sub {
                     self.raw("_");

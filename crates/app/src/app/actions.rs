@@ -31,6 +31,20 @@ impl App {
             Action::RowAdd => self.editor.insert_row(),
             Action::RowDelete => self.editor.delete_row(),
             Action::RowCopy => self.editor.copy_row(),
+            Action::RowSwap => self.editor.swap_row(),
+            Action::ColumnSwap => self.editor.swap_column(),
+            Action::LimitsSet(want) => {
+                if !self.editor.set_limits(Some(want)) {
+                    self.say("Limits apply to an operator such as ∑ or ∫ beside the cursor");
+                }
+            }
+            Action::Number => {
+                if self.editor.toggle_numbering() {
+                    self.say(if self.editor.is_numbered() { "Numbered" } else { "Not numbered" });
+                } else {
+                    self.say("An inline formula has no number");
+                }
+            }
             Action::ColumnAdd => self.editor.insert_column(),
             Action::ColumnDelete => self.editor.delete_column(),
             Action::ColumnCopy => self.editor.copy_column(),
@@ -139,6 +153,30 @@ impl App {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
             Err(e) => self.say(format!("Cannot finish: {e}")),
+        }
+    }
+
+    /// Hands the typeset equation to another program by dragging: it is
+    /// written to a file and that file is dragged from under the mouse.
+    pub(super) fn drag_out(&mut self) {
+        let format = self.settings.drag;
+        let Some(rendered) = self.preview.current().map(|r| r.scaled(self.settings.export_pt / 10.0)) else { return };
+        let dir = std::env::temp_dir().join("miktexit-drag");
+        let file = dir.join(format!("equation.{}", format.extension()));
+        let written = export(&rendered, format, SAVE_SCALE)
+            .map_err(|e| e.to_string())
+            .and_then(|bytes| std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&file, bytes)).map_err(|e| e.to_string()));
+        let result = written.and_then(|()| crate::dragout::drag_file(&file));
+        // The button went up over the other program; this window never
+        // saw it.
+        self.release_pointer = true;
+        match result {
+            Ok(true) => {
+                self.history.add(&self.editor.latex());
+                self.say(format!("Dragged out as {}", format.label()));
+            }
+            Ok(false) => {}
+            Err(e) => self.say(format!("Could not drag: {e}")),
         }
     }
 

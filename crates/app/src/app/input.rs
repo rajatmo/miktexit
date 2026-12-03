@@ -65,9 +65,9 @@ impl App {
             self.goal_x = None;
         }
         // Prefix keys.
-        if alt && !ctrl && key == Key::M {
+        if alt && !ctrl && (key == Key::M || key == Key::C) {
             self.editor.commit_command();
-            self.prefix = Prefix::Math;
+            self.prefix = if key == Key::M { Prefix::Math } else { Prefix::Font };
             self.prefix_at = Instant::now();
             return;
         }
@@ -95,18 +95,39 @@ impl App {
             Key::Backspace if ctrl => self.editor.delete_node(false),
             Key::Delete if ctrl => self.editor.delete_node(true),
             Key::Backspace => self.editor.backspace(),
-            Key::Delete => self.editor.delete(),
+            Key::Delete if !shift => self.editor.delete(),
             Key::Escape => self.editor.escape(),
             Key::Tab => self.tab(shift),
             Key::Enter if ctrl => self.editor.insert_row(),
             Key::Enter => self.editor.commit_command(),
             Key::Space if ctrl => self.editor.insert_command(","),
+            // As in LyX: in a matrix the row goes, elsewhere the rest of the cell.
+            Key::K if ctrl && self.editor.in_grid() => self.editor.delete_row(),
             Key::K if ctrl => self.editor.delete_to_end(),
+            // The older copy, paste and cut keys.
+            Key::Insert if ctrl => {
+                if let Some(text) = self.editor.copy() {
+                    let _ = self.clipboard.copy_text(&text);
+                }
+            }
+            Key::Insert if shift => {
+                if let Some(text) = self.clipboard.paste_text() {
+                    self.editor.paste(&text);
+                }
+            }
+            Key::Delete if shift => {
+                if let Some(text) = self.editor.cut() {
+                    let _ = self.clipboard.copy_text(&text);
+                }
+            }
             Key::M if ctrl && shift => self.apply(Action::ToggleDisplay),
             Key::M if ctrl => self.editor.insert_command("text"),
             Key::B if ctrl && alt => self.editor.insert_command("mathbf"),
             Key::B if ctrl => self.editor.insert_command("boldsymbol"),
-            Key::E if ctrl => self.editor.insert_command("mathit"),
+            Key::E if ctrl => self.editor.insert_command("mathcal"),
+            Key::U if ctrl => self.editor.insert_command("underline"),
+            Key::P if ctrl && shift => self.editor.insert_command("mathtt"),
+            Key::N if ctrl && alt => self.apply(Action::Number),
             Key::Z if ctrl && shift => {
                 self.editor.redo();
             }
@@ -118,6 +139,7 @@ impl App {
             }
             Key::A if ctrl => self.editor.select_all(),
             Key::C if ctrl && shift => self.copy_as(Format::Svg),
+            Key::L if ctrl && shift => self.copy_latex(),
             Key::S if ctrl => self.save_as(Format::Pdf),
             Key::N if ctrl => self.new_formula(),
             Key::O if ctrl => self.open_dialog(),
