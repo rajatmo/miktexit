@@ -37,12 +37,15 @@ use std::time::Instant;
 /// `--keys SCRIPT`, `--finish` (press Done as soon as the equation is
 /// typeset), `--screenshot FILE.png`, `--bench-start` and
 /// `--show PANEL[,PANEL]` exist for automated testing of the window.
+/// `--write-icon FILE.png` writes the app icon, 256 pixels square, and
+/// exits; the installer's icon is made from it.
 #[derive(Default)]
 struct Launch {
     initial: String,
     edit: Option<PathBuf>,
     size: Option<f32>,
     preamble: Option<PathBuf>,
+    write_icon: Option<PathBuf>,
     keys: Option<String>,
     finish: bool,
     screenshot: Option<String>,
@@ -58,6 +61,7 @@ impl Launch {
                 "--edit" => launch.edit = args.next().map(PathBuf::from),
                 "--size" => launch.size = args.next().and_then(|v| v.parse().ok()),
                 "--preamble" => launch.preamble = args.next().map(PathBuf::from),
+                "--write-icon" => launch.write_icon = args.next().map(PathBuf::from),
                 "--keys" => launch.keys = args.next(),
                 "--finish" => launch.finish = true,
                 "--screenshot" => launch.screenshot = args.next(),
@@ -147,6 +151,18 @@ fn main() -> eframe::Result<()> {
     };
 
     let font = MathFont::from_miktex();
+    if let Some(file) = &launch.write_icon {
+        let written = font
+            .as_ref()
+            .map_err(|e| e.to_string())
+            .and_then(|f| app::icon_png(f, 256))
+            .and_then(|png| std::fs::write(file, png).map_err(|e| e.to_string()));
+        if let Err(message) = written {
+            eprintln!("miktexit: {}: {message}", file.display());
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
     let mut viewport = egui::ViewportBuilder::default()
         .with_inner_size([840.0, 540.0])
         .with_min_inner_size([520.0, 340.0])

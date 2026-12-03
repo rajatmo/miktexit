@@ -44,6 +44,21 @@ cargo run -p miktexit
 cargo run -p miktexit -- "\frac{a}{b}"
 ```
 
+## Installer
+
+```powershell
+powershell -File installer\build.ps1
+```
+
+builds `dist\miktexit-<version>-x64.msi` with WiX 5 (the script's header says how to get WiX). The installer:
+
+- installs `miktexit.exe`, `miktexit-cli.exe` and this README for all users, in `Program Files\miktexit` unless another folder is chosen, so it asks for administrator rights
+- adds a Start menu entry
+- adds the folder to the system PATH and records it in `HKLM\Software\miktexit\InstallDir`, so other programs find it; `msiexec /i miktexit-<version>-x64.msi ADDLOCAL=Main` leaves both out
+- replaces an older version when a newer one is installed, and can be uninstalled from Windows' list of installed apps
+
+It does not install MiKTeX. The version comes from `Cargo.toml`; the licence page is left out until the licence is final.
+
 ## Using the editor
 
 The keys follow LyX's math editor. F1 in the app lists all of them.
@@ -103,6 +118,7 @@ The typesetting uses the `article` class and crops to the ink with `dvisvgm`. Th
 | `crates/embed` | The interface for other programs: picture from LaTeX, LaTeX from picture, editing sessions |
 | `crates/cli` | `miktexit-cli`, the same interface as a command |
 | `crates/app` | The window |
+| `installer` | The WiX definition of the Windows installer and the script that builds it |
 | `integration/deckcraft-host` | A stand-in host that puts equations into DeckCraft decks |
 | `lyx-prototype` | The earlier version: stock LyX with a miktexit configuration |
 | `docs/lyx-study` | Notes on how LyX's math editor behaves, used as the reference for polish |
@@ -132,7 +148,7 @@ The window can be driven for testing: `--keys "<script>"` types into the editor 
 - Macros with delimited parameters (`\def\x(#1){…}`), `\let`, and new environments; commands that come from a package in the preamble are typeset correctly but shown in red in the editor
 - Drag-out, EMF export, LaTeX inside PDF output, opening a picture by dropping it on the window
 - C interface for programs not written in Rust; plug-ins for particular office suites
-- Installer
+- An icon inside `miktexit.exe` itself (the Start menu entry and the window have one), a signed installer
 
 ## Licence
 

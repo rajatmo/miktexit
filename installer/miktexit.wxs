@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  The Windows installer for miktexit. Built with WiX 5 by build.ps1, which
+  passes Version (from Cargo.toml) and BinDir (where the two programs are).
+
+  It installs for all users, so it asks for administrator rights.
+  MiKTeX is not installed or checked for: the program says so itself when
+  it cannot find MiKTeX.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <!-- UpgradeCode must never change: it is how a new version finds and
+       replaces an old one. -->
+  <Package Name="miktexit"
+           Manufacturer="miktexit"
+           Version="$(var.Version)"
+           UpgradeCode="5816573A-5126-4063-B386-29C3E8F0A023"
+           Scope="perMachine"
+           Compressed="yes">
+    <SummaryInformation Description="miktexit: a LaTeX equation editor on MiKTeX" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of miktexit is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="AppIcon.exe" SourceFile="miktexit.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.exe" />
+
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="INSTALLFOLDER" Name="miktexit" />
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="miktexit" Level="1" AllowAbsent="no">
+      <Component Id="Editor" Directory="INSTALLFOLDER">
+        <File Id="EditorExe" Source="$(var.BinDir)\miktexit.exe" KeyPath="yes">
+          <Shortcut Name="miktexit"
+                    Description="LaTeX equation editor"
+                    Directory="ProgramMenuFolder"
+                    WorkingDirectory="INSTALLFOLDER"
+                    Icon="AppIcon.exe"
+                    Advertise="yes" />
+        </File>
+      </Component>
+      <Component Id="CommandLine" Directory="INSTALLFOLDER">
+        <File Id="CliExe" Source="$(var.BinDir)\miktexit-cli.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="Readme" Directory="INSTALLFOLDER">
+        <File Id="ReadmeMd" Source="..\README.md" KeyPath="yes" />
+      </Component>
+    </Feature>
+
+    <!-- So that a terminal, a script or another program finds miktexit and
+         miktexit-cli by name. Leave it out with: msiexec /i ... ADDLOCAL=Main -->
+    <Feature Id="SearchPath" Title="Add to PATH" Level="1">
+      <Component Id="PathEntry" Directory="INSTALLFOLDER" Guid="DD304DD0-5AD0-48B4-AAB2-BA8E6070A687">
+        <RegistryValue Root="HKLM" Key="Software\miktexit" Name="InstallDir" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+        <Environment Id="PathVariable" Name="PATH" Value="[INSTALLFOLDER]" Part="last" Action="set" System="yes" Permanent="no" />
+      </Component>
+    </Feature>
+
+    <!-- Welcome, choose the folder, install. The licence page is skipped
+         until the licence is final. -->
+    <UI>
+      <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Order="99" />
+      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="99" />
+    </UI>
+  </Package>
+</Wix>

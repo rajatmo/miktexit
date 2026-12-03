@@ -21,7 +21,7 @@ mod tests;
 mod toolbar;
 mod tools;
 
-pub use icon::window_icon;
+pub use icon::{icon_png, window_icon};
 pub use test_aids::TestAids;
 
 use crate::clipboard::{Clipboard, SystemClipboard};
