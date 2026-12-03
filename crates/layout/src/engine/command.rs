@@ -7,6 +7,8 @@ impl Engine<'_> {
         if let Some(bx) = self.macros.and_then(|m| m.get(name)).and_then(|m| self.expand(m, opt, args, path, i, ctx)) {
             return bx;
         }
+        // Math inside text is math again, whatever the text's font.
+        let ctx = if name == "ensuremath" { Ctx { text: false, variant: Variant::Normal, ..ctx } } else { ctx };
         let Some(cmd) = commands::lookup(name) else {
             return self.text(&format!("\\{name}"), ctx.style, Variant::Roman, Ink::Unknown);
         };
@@ -221,7 +223,7 @@ impl Engine<'_> {
                 let mut out = Bx { w: body.w, h: body.h, d: body.d, ..Bx::default() };
                 let (bw, bd) = (body.w, body.d);
                 let mut class = Class::Ord;
-                if name == "underline" {
+                if name == "underline" || name == "underbar" {
                     let gap = c.underbar_vertical_gap().value as f32 * u;
                     let thick = c.underbar_rule_thickness().value as f32 * u;
                     out.items.push(Item::Rect { x: 0.0, y: bd + gap, w: bw, h: thick, ink: Ink::Normal });

@@ -10,6 +10,24 @@ impl Editor {
             self.restore(p.selection);
             return;
         }
+        // A command typed inside text is math: it goes into an
+        // `ensuremath`, and unless it has cells to fill in the cursor
+        // comes back out to the text.
+        let math_in_text = self.in_text() && !commands::TEXT_SYMBOLS.contains(&p.name.as_str());
+        if math_in_text {
+            let pos = self.cursor.pos;
+            self.row_mut().insert(pos, Node::cmd("ensuremath", vec![Row::new()]));
+            self.cursor.path.push(Step { node: pos, cell: 0 });
+            self.cursor.pos = 0;
+        }
+        let depth = self.cursor.path.len();
+        self.commit_named(p);
+        if math_in_text && self.cursor.path.len() == depth {
+            self.exit_right();
+        }
+    }
+
+    fn commit_named(&mut self, p: Pending) {
         match p.name.as_str() {
             // `\{` is a TeX group around the selection; a brace typed on
             // its own is the visible brace.
@@ -56,6 +74,8 @@ impl Editor {
     pub fn insert_command(&mut self, name: &str) {
         self.pending = None;
         self.checkpoint();
+        // Asking for text inside text asks for the opposite: math.
+        let name = if self.in_text() && commands::is_text_command(name) { "ensuremath" } else { name };
         let selection = if self.in_text() { Row::new() } else { self.take_selection() };
         self.insert_named(name, selection);
         self.fuse_big();

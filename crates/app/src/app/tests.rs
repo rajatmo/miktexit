@@ -196,22 +196,23 @@ fn lyx_prefix_keys() {
 
 #[test]
 fn control_shortcuts() {
-    let mut h = Harness::new("a\\frac{1}{2}b");
-    // Ctrl+Left steps over the fraction; plain Left would enter it.
+    let mut h = Harness::new("a+\\frac{1}{2}=b");
+    // Ctrl+Left moves by words without entering anything: over b, then
+    // over the relation and the fraction before it.
     h.key(Key::ArrowLeft, ctrl());
     h.key(Key::ArrowLeft, ctrl());
     h.text("x");
-    assert_eq!(h.latex(), "ax\\frac{1}{2}b");
+    assert_eq!(h.latex(), "a+x\\frac{1}{2}=b");
     h.key(Key::Delete, ctrl());
-    assert_eq!(h.latex(), "axb");
+    assert_eq!(h.latex(), "a+x=b");
     h.key(Key::Z, ctrl());
-    assert_eq!(h.latex(), "ax\\frac{1}{2}b");
+    assert_eq!(h.latex(), "a+x\\frac{1}{2}=b");
     h.key(Key::Y, ctrl());
-    assert_eq!(h.latex(), "axb");
+    assert_eq!(h.latex(), "a+x=b");
     h.key(Key::K, ctrl());
-    assert_eq!(h.latex(), "ax");
+    assert_eq!(h.latex(), "a+x");
     h.key(Key::A, ctrl());
-    assert_eq!(h.selected().as_deref(), Some("ax"));
+    assert_eq!(h.selected().as_deref(), Some("a+x"));
     // Ctrl+M: text. Ctrl+Space: thin space.
     let mut h = Harness::new("");
     h.key(Key::M, ctrl());

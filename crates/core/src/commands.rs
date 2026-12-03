@@ -74,7 +74,7 @@ pub static COMMANDS: &[Command] = &[
     c("overrightarrow", 1, Kind::Over), c("overleftarrow", 1, Kind::Over),
     pkg(c("overleftrightarrow", 1, Kind::Over), "amsmath"),
     // Decorations below.
-    c("underline", 1, Kind::Under), c("underbrace", 1, Kind::Under),
+    c("underline", 1, Kind::Under), c("underbar", 1, Kind::Under), c("underbrace", 1, Kind::Under),
     pkg(c("underrightarrow", 1, Kind::Under), "amsmath"),
     pkg(c("underleftarrow", 1, Kind::Under), "amsmath"),
     // Fonts.
@@ -106,6 +106,8 @@ pub static COMMANDS: &[Command] = &[
     c("mathord", 1, Kind::Plain), c("mathopen", 1, Kind::Plain),
     c("mathclose", 1, Kind::Plain), c("mathpunct", 1, Kind::Plain),
     c("mathinner", 1, Kind::Plain), c("smash", 1, Kind::Plain),
+    // Math inside text, as in \text{if \ensuremath{x>0}}.
+    c("ensuremath", 1, Kind::Plain),
     pkg(c("pmod", 1, Kind::Plain), "amsmath"),
 ];
 
@@ -189,3 +191,7 @@ pub fn is_delimiter(src: &str) -> bool {
         None => matches!(src, "(" | ")" | "[" | "]" | "|" | "/" | "<" | ">" | "."),
     }
 }
+
+/// Commands that stand for one character inside text.
+pub static TEXT_SYMBOLS: &[&str] =
+    &["textasciicircum", "textasciitilde", "textbackslash", "textless", "textgreater", "textbar"];

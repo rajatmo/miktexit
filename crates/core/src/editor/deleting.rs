@@ -76,23 +76,13 @@ impl Editor {
                 }
             }
             other => {
-                // Splice the contents of every cell in place of the node.
-                let mut contents = Row::new();
-                let mut offset = 0;
-                let skip_first = matches!(&other, Node::Cmd { name, .. } if name == "textcolor");
-                for c in 0..other.cell_count() {
-                    if c == step.cell {
-                        offset = contents.len();
-                    }
-                    if skip_first && c == 0 {
-                        continue;
-                    }
-                    let mut cell = other.cell(c).cloned().unwrap_or_default();
-                    if matches!(other, Node::Text { .. }) {
-                        cell.retain(|n| *n != Node::Char(' '));
-                    }
-                    contents.extend(cell);
+                // As in LyX, the cell the cursor is in takes the place of
+                // the whole structure; its other cells go with it.
+                let mut contents = other.cell(step.cell).cloned().unwrap_or_default();
+                if matches!(other, Node::Text { .. }) {
+                    contents.retain(|n| *n != Node::Char(' '));
                 }
+                let offset = 0;
                 self.cursor.path = parent;
                 self.row_mut().splice(step.node..=step.node, contents);
                 self.cursor.pos = step.node + offset;

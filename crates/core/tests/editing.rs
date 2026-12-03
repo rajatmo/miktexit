@@ -130,9 +130,35 @@ fn space_key() {
 
 #[test]
 fn text_mode() {
-    assert_eq!(typed("\\text if x>0<R>y"), "\\text{if x>0}y");
-    // In text, ^ and \ are literal characters.
-    assert_eq!(typed("\\text a^b"), "\\text{a^b}");
+    assert_eq!(typed("\\text if x=0<R>y"), "\\text{if x=0}y");
+    // TeX's text font has other signs where < > | are, so they are
+    // written by name.
+    assert_eq!(typed("\\text a<b>c|"), "\\text{a\\textless{}b\\textgreater{}c\\textbar{}}");
+    // As in LyX: ^ and ~ become their text forms, and a second space in a
+    // row is dropped.
+    assert_eq!(typed("\\text a^b~c"), "\\text{a\\textasciicircum{}b\\textasciitilde{}c}");
+    assert_eq!(typed("\\text a  b"), "\\text{a b}");
+    // A backslash still starts a command; it is math, so it goes into an
+    // \ensuremath. A symbol leaves the cursor in the text, a structure
+    // takes it inside.
+    assert_eq!(typed("\\text if \\alpha  holds"), "\\text{if \\ensuremath{\\alpha} holds}");
+    assert_eq!(typed("\\text a\\frac 1<TAB>2<R><R>b"), "\\text{a\\ensuremath{\\frac{1}{2}}b}");
+    // Asking for text inside text gives math (Ctrl+M).
+    let mut ed = Editor::default();
+    run(&mut ed, "\\text if ");
+    ed.insert_command("text");
+    run(&mut ed, "x>0<R> then");
+    assert_eq!(write_row(ed.formula().body()), "\\text{if \\ensuremath{x>0} then}");
+    // Read from LaTeX, dollars in text are the same thing, and the math
+    // in them is math: three nodes, not characters.
+    let (ed, warnings) = Editor::from_latex("\\text{if $x^2$ and \\ensuremath{y}}");
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(write_row(ed.formula().body()), "\\text{if \\ensuremath{x^{2}} and \\ensuremath{y}}");
+    let miktexit_core::Node::Text { body, .. } = &ed.formula().body()[0] else { panic!("not text") };
+    assert_eq!(body.iter().filter(|n| n.cell_count() == 1).count(), 2);
+    // What is not understood in text stays exactly as written.
+    let (ed, _) = Editor::from_latex("\\text{a\\,b \\$5 {c}}");
+    assert_eq!(write_row(ed.formula().body()), "\\text{a\\,b \\$5 {c}}");
 }
 
 #[test]
@@ -143,9 +169,11 @@ fn backspace() {
     // A structure is selected first, then deleted.
     assert_eq!(edited("a\\frac{1}{2}", "<BS>"), "a\\frac{1}{2}");
     assert_eq!(edited("a\\frac{1}{2}", "<BS><BS>"), "a");
-    // At the front of a cell the structure dissolves and keeps its contents.
+    // At the front of a cell the structure dissolves. As in LyX the cell
+    // the cursor is in is what remains.
     assert_eq!(edited("\\sqrt{xy}", "<L><HOME><BS>"), "xy");
-    assert_eq!(edited("\\frac{a}{b}", "<L><HOME><BS>"), "ab");
+    assert_eq!(edited("\\frac{a}{b}", "<L><HOME><BS>"), "a");
+    assert_eq!(edited("\\frac{a}{b}", "<L><D><HOME><BS>"), "b");
     // An empty script is removed; a full one is just left.
     assert_eq!(typed("x^<BS>y"), "xy");
     assert_eq!(typed("x^2<L><BS>y"), "xy^{2}");
@@ -393,16 +421,16 @@ fn lyx_shortcut_operations() {
     let (mut ed, _) = Editor::from_latex("x^{2}");
     assert!(!ed.toggle_limits());
 
-    // Stepping over and deleting whole nodes.
-    let (mut ed, _) = Editor::from_latex("a\\frac{1}{2}b");
+    // Moving by words without entering anything, and deleting whole nodes.
+    let (mut ed, _) = Editor::from_latex("a+\\frac{1}{2}=b");
     ed.step_over(false, false);
     ed.step_over(false, false);
     ed.type_char('x');
-    assert_eq!(write_row(ed.formula().body()), "ax\\frac{1}{2}b");
+    assert_eq!(write_row(ed.formula().body()), "a+x\\frac{1}{2}=b");
     ed.delete_node(true);
-    assert_eq!(write_row(ed.formula().body()), "axb");
+    assert_eq!(write_row(ed.formula().body()), "a+x=b");
     ed.delete_node(false);
-    assert_eq!(write_row(ed.formula().body()), "ab");
+    assert_eq!(write_row(ed.formula().body()), "a+=b");
     ed.move_home(false);
     ed.delete_to_end();
     assert_eq!(write_row(ed.formula().body()), "");
@@ -466,6 +494,45 @@ fn selection_between_two_places_in_the_tree() {
     assert_eq!((ed.cursor().path.len(), ed.cursor().pos), (1, 2));
     ed.move_end(false);
     assert_eq!((ed.cursor().path.len(), ed.cursor().pos), (1, 3));
+}
+
+#[test]
+fn moving_by_words() {
+    // A run of one kind, then the operators or relations next to it.
+    let (mut ed, _) = Editor::from_latex("ab+cd=\\frac{1}{2}e");
+    let pos = |ed: &Editor| (ed.cursor().path.len(), ed.cursor().pos);
+    ed.move_home(false);
+    let mut stops = Vec::new();
+    for _ in 0..4 {
+        ed.step_over(true, false);
+        stops.push(pos(&ed));
+    }
+    // After "ab+", after "cd=", after the fraction and e, then nowhere.
+    assert_eq!(stops, [(1, 3), (1, 6), (1, 8), (1, 8)]);
+    let mut stops = Vec::new();
+    for _ in 0..3 {
+        ed.step_over(false, false);
+        stops.push(pos(&ed));
+    }
+    assert_eq!(stops, [(1, 6), (1, 3), (1, 0)]);
+    // Forward, back, forward ends where forward alone does.
+    ed.step_over(true, false);
+    let once = pos(&ed);
+    ed.step_over(false, false);
+    ed.step_over(true, false);
+    assert_eq!(pos(&ed), once);
+    // With Shift it selects.
+    ed.move_home(false);
+    ed.step_over(true, true);
+    assert_eq!(ed.copy().as_deref(), Some("ab+"));
+
+    // The first and last cell of the structure the cursor is in.
+    let (mut ed, _) = Editor::from_latex("\\begin{matrix}ab&c\\\\d&ef\\end{matrix}");
+    ed.set_cursor(vec![miktexit_core::Step { node: 0, cell: 0 }, miktexit_core::Step { node: 0, cell: 1 }], 1, false);
+    ed.move_to_structure_edge(true, false);
+    assert_eq!((ed.cursor().path[1].cell, ed.cursor().pos), (3, 2));
+    ed.move_to_structure_edge(false, false);
+    assert_eq!((ed.cursor().path[1].cell, ed.cursor().pos), (0, 0));
 }
 
 #[test]

@@ -90,6 +90,8 @@ impl App {
             Key::ArrowRight => self.editor.move_right(shift),
             Key::ArrowUp => self.vertical(true, shift),
             Key::ArrowDown => self.vertical(false, shift),
+            Key::Home if ctrl && alt => self.editor.move_to_structure_edge(false, shift),
+            Key::End if ctrl && alt => self.editor.move_to_structure_edge(true, shift),
             Key::Home => self.editor.move_home(shift),
             Key::End => self.editor.move_end(shift),
             Key::Backspace if ctrl => self.editor.delete_node(false),
@@ -100,7 +102,15 @@ impl App {
             Key::Tab => self.tab(shift),
             Key::Enter if ctrl => self.editor.insert_row(),
             Key::Enter => self.editor.commit_command(),
+            // As in LyX: Ctrl+Alt+Space is a normal space, the other two thin.
+            Key::Space if ctrl && alt => self.editor.insert_command(" "),
             Key::Space if ctrl => self.editor.insert_command(","),
+            Key::L if ctrl && !shift => self.editor.type_char(char::from(92)),
+            Key::V if ctrl && shift => {
+                if let Some(text) = self.clipboard.paste_text() {
+                    self.editor.paste(&text);
+                }
+            }
             // As in LyX: in a matrix the row goes, elsewhere the rest of the cell.
             Key::K if ctrl && self.editor.in_grid() => self.editor.delete_row(),
             Key::K if ctrl => self.editor.delete_to_end(),

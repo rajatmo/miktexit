@@ -113,6 +113,8 @@ pub static SYMBOLS: &[Symbol] = &[
     ord("dag", '†'), ord("ddag", '‡'), ord("S", '§'), ord("P", '¶'),
     ord("pounds", '£'), ord("copyright", '©'), ord("degree", '°'),
     ord("backslash", '\\'), ord("textbackslash", '\\'), ord("mathcircumflex", '^'),
+    ord("textasciicircum", '^'), ord("textasciitilde", '~'),
+    ord("textless", '<'), ord("textgreater", '>'), ord("textbar", '|'),
     ord("vert", '|'), ord("Vert", '‖'), ord("|", '‖'),
     // --- Dots (inner atoms) -------------------------------------------------
     inner("ldots", '…'), inner("cdots", '⋯'), inner("dots", '…'),

@@ -159,7 +159,17 @@ impl Writer {
                 for n in body {
                     match n {
                         Node::Char(c) => self.out.push(*c),
-                        other => self.node(other, None),
+                        // A command that stands for a character: the
+                        // empty group keeps the next letter apart from it.
+                        Node::Sym(name) => {
+                            self.control(name);
+                            self.pending_space = false;
+                            self.out.push_str("{}");
+                        }
+                        other => {
+                            self.node(other, None);
+                            self.pending_space = false;
+                        }
                     }
                 }
                 self.pending_space = false;

@@ -117,7 +117,7 @@ pub fn resolve(prefix: Prefix, key: char) -> Outcome {
             'V' => Insert("check"),
             'U' => Insert("breve"),
             'v' => Insert("vec"),
-            '_' => Insert("underline"),
+            '_' => Insert("underbar"),
             'b' => Insert("overline"),
             '\'' => Insert("prime"),
             '(' => Delims("(", ")"),
@@ -268,7 +268,8 @@ pub const REFERENCE: &[(&str, &[(&str, &str)])] = &[
         "Moving and selecting",
         &[
             ("← →", "Move, entering structures"),
-            ("Ctrl+← →", "Move over a whole structure"),
+            ("Ctrl+← →", "Move by a word: a run of symbols and the operator next to it"),
+            ("Ctrl+Alt+Home, Ctrl+Alt+End", "First or last cell of the structure"),
             ("↑ ↓", "Numerator/denominator, scripts, matrix rows"),
             ("Tab, Shift+Tab", "Next or previous cell"),
             ("Home, End", "Start or end of the cell; again: of the row, of the grid, then out of the structure"),

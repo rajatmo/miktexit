@@ -57,7 +57,67 @@ pub(super) const ACCENTS: &[Tool] = &[
     tool("\\underbrace{ab}", "Brace below", "\\underbrace", Action::Insert("underbrace")),
 ];
 
+pub(super) const MORE_DECORATIONS: &[Tool] = &[
+    tool("\\widehat{ab}", "Wide hat", "\\widehat", Action::Insert("widehat")),
+    tool("\\widetilde{ab}", "Wide tilde", "\\widetilde", Action::Insert("widetilde")),
+    tool("\\acute{a}", "Acute", "Alt+M /", Action::Insert("acute")),
+    tool("\\grave{a}", "Grave", "Alt+M \\", Action::Insert("grave")),
+    tool("\\check{a}", "Check", "Alt+M Shift+V", Action::Insert("check")),
+    tool("\\breve{a}", "Breve", "Alt+M Shift+U", Action::Insert("breve")),
+    tool("\\mathring{a}", "Ring", "\\mathring", Action::Insert("mathring")),
+    tool("\\overrightarrow{ab}", "Arrow above, to the right", "\\overrightarrow", Action::Insert("overrightarrow")),
+    tool("\\overleftarrow{ab}", "Arrow above, to the left", "\\overleftarrow", Action::Insert("overleftarrow")),
+    tool("\\cancel{a}", "Struck through", "\\cancel", Action::Insert("cancel")),
+    tool("\\overset{a}{b}", "Something above", "\\overset", Action::Insert("overset")),
+    tool("\\underset{a}{b}", "Something below", "\\underset", Action::Insert("underset")),
+    tool("\\boxed{a}", "Boxed", "\\boxed", Action::Insert("boxed")),
+];
+
+pub(super) const FRACTIONS: &[Tool] = &[
+    tool("\\dfrac{a}{b}", "Fraction, display size", "\\dfrac", Action::Insert("dfrac")),
+    tool("\\tfrac{a}{b}", "Fraction, text size", "\\tfrac", Action::Insert("tfrac")),
+    tool("\\cfrac{a}{b}", "Continued fraction", "\\cfrac", Action::Insert("cfrac")),
+    tool("\\binom{a}{b}", "Binomial", "\\binom", Action::Insert("binom")),
+    tool("\\dbinom{a}{b}", "Binomial, display size", "\\dbinom", Action::Insert("dbinom")),
+    tool("\\tbinom{a}{b}", "Binomial, text size", "\\tbinom", Action::Insert("tbinom")),
+];
+
+pub(super) const SPACES: &[Tool] = &[
+    tool("a\\,b", "Thin space", "Ctrl+Space", Action::Insert(",")),
+    tool("a\\:b", "Medium space", "\\:", Action::Insert(":")),
+    tool("a\\;b", "Thick space", "\\;", Action::Insert(";")),
+    tool("a\\quad b", "Quad", "\\quad", Action::Insert("quad")),
+    tool("a\\qquad b", "Double quad", "\\qquad", Action::Insert("qquad")),
+    tool("a\\ b", "Normal space", "Ctrl+Alt+Space", Action::Insert(" ")),
+    tool("a\\!b", "Negative thin space", "\\!", Action::Insert("!")),
+    tool("a\\phantom{b}c", "Phantom: the room of something, unseen", "\\phantom", Action::Insert("phantom")),
+    tool("a\\hphantom{b}c", "Phantom: its width only", "\\hphantom", Action::Insert("hphantom")),
+    tool("\\vphantom{b}a", "Phantom: its height only", "\\vphantom", Action::Insert("vphantom")),
+    tool("\\smash{b}", "Smash: seen, but taking no height", "\\smash", Action::Insert("smash")),
+];
+
+pub(super) const STYLES: &[Tool] = &[
+    tool("\\displaystyle\\sum", "Display style from here on", "\\displaystyle", Action::Insert("displaystyle")),
+    tool("\\textstyle\\sum", "Text style from here on", "\\textstyle", Action::Insert("textstyle")),
+    tool("\\scriptstyle\\sum", "Script style from here on", "\\scriptstyle", Action::Insert("scriptstyle")),
+    tool(
+        "\\scriptscriptstyle\\sum",
+        "Second-order script style from here on",
+        "\\scriptscriptstyle",
+        Action::Insert("scriptscriptstyle"),
+    ),
+    tool("a\\mathrel{R}b", "Treat as a relation", "\\mathrel", Action::Insert("mathrel")),
+    tool("a\\mathbin{B}b", "Treat as a binary operator", "\\mathbin", Action::Insert("mathbin")),
+    tool("\\mathop{O}a", "Treat as a large operator", "\\mathop", Action::Insert("mathop")),
+    tool("a\\mathord{+}b", "Treat as an ordinary symbol", "\\mathord", Action::Insert("mathord")),
+];
+
 pub(super) const FONTS: &[Tool] = &[
+    tool("\\boldsymbol{\\alpha}", "Bold symbol", "Ctrl+B", Action::Insert("boldsymbol")),
+    tool("\\mathsf{S}", "Sans serif", "Alt+C S", Action::Insert("mathsf")),
+    tool("\\mathit{I}", "Italic", "\\mathit", Action::Insert("mathit")),
+    tool("\\mathtt{T}", "Typewriter", "Ctrl+Shift+P", Action::Insert("mathtt")),
+    tool("\\mathscr{S}", "Script", "\\mathscr", Action::Insert("mathscr")),
     tool("\\mathbf{B}", "Bold", "Ctrl+Alt+B", Action::Insert("mathbf")),
     tool("\\mathbb{R}", "Blackboard bold", "\\mathbb", Action::Insert("mathbb")),
     tool("\\mathcal{L}", "Calligraphic", "\\mathcal", Action::Insert("mathcal")),
@@ -100,7 +160,13 @@ pub(super) const BAR: &[&[Slot]] = &[
     ],
     &[
         Slot::Many { icon: "\\hat{a}", tip: "Accents", items: ACCENTS },
+        Slot::Many { icon: "\\widehat{ab}", tip: "More decorations", items: MORE_DECORATIONS },
         Slot::Many { icon: "\\mathbf{B}", tip: "Fonts and text", items: FONTS },
+    ],
+    &[
+        Slot::Many { icon: "\\tbinom{a}{b}", tip: "Fraction kinds and binomials", items: FRACTIONS },
+        Slot::Many { icon: "a\\quad b", tip: "Spaces and phantoms", items: SPACES },
+        Slot::Many { icon: "\\scriptstyle\\sum", tip: "Style and class", items: STYLES },
     ],
 ];
 

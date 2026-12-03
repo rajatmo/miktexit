@@ -151,7 +151,10 @@ impl Editor {
         self.anchor = None;
     }
 
-    /// Moves over the next or previous node without entering it.
+    /// Moves by a word, as LyX's Ctrl+Left and Ctrl+Right do in math: over
+    /// a run of things of one kind (letters and digits, say) together with
+    /// the run of operators, relations or punctuation next to it. Nothing
+    /// is entered. At the edge of a cell the cursor leaves it.
     pub fn step_over(&mut self, forward: bool, extend: bool) {
         self.commit_command();
         if extend {
@@ -159,11 +162,44 @@ impl Editor {
         } else {
             self.anchor = None;
         }
-        let len = self.row().len();
-        if forward && self.cursor.pos < len {
-            self.cursor.pos += 1;
-        } else if !forward && self.cursor.pos > 0 {
-            self.cursor.pos -= 1;
+        let class = |node: &Node| match node {
+            Node::Char(c) => symbols::char_class(*c),
+            Node::Sym(name) => symbols::lookup(name).map_or(symbols::Class::Ord, |s| s.class),
+            Node::Delim { .. } => symbols::Class::Inner,
+            _ => symbols::Class::Ord,
+        };
+        let joining = |c: symbols::Class| matches!(c, symbols::Class::Bin | symbols::Class::Rel | symbols::Class::Punct);
+        let row = self.row();
+        let len = row.len();
+        let mut pos = self.cursor.pos;
+        if forward && pos < len {
+            let run = |mut pos: usize| {
+                let kind = class(&row[pos]);
+                while pos < len && class(&row[pos]) == kind {
+                    pos += 1;
+                }
+                pos
+            };
+            pos = run(pos);
+            if pos < len && joining(class(&row[pos])) {
+                pos = run(pos);
+            }
+            self.cursor.pos = pos;
+        } else if !forward && pos > 0 {
+            let run = |mut pos: usize| {
+                let kind = class(&row[pos - 1]);
+                while pos > 0 && class(&row[pos - 1]) == kind {
+                    pos -= 1;
+                }
+                pos
+            };
+            if joining(class(&row[pos - 1])) {
+                pos = run(pos);
+            }
+            if pos > 0 {
+                pos = run(pos);
+            }
+            self.cursor.pos = pos;
         } else if !extend {
             // At the edge of a cell: carry on outside it.
             if forward {
@@ -172,6 +208,27 @@ impl Editor {
                 self.move_left(false);
             }
         }
+    }
+
+    /// Goes to the start (`false`) or end of the structure the cursor is
+    /// in: its first cell or its last (LyX's `inset-begin`, `inset-end`).
+    pub fn move_to_structure_edge(&mut self, end: bool, extend: bool) {
+        self.commit_command();
+        let depth = self.cursor.path.len() - 1;
+        let (_, cells) = self.cells_at(depth);
+        let target = if end { cells.saturating_sub(1) } else { 0 };
+        if self.cursor.path[depth].cell != target {
+            // A selection cannot span cells.
+            self.anchor = None;
+            let old = self.cursor.path.clone();
+            self.cursor.path[depth].cell = target;
+            self.left_row(old);
+        } else if extend {
+            self.anchor.get_or_insert(self.cursor.pos);
+        } else {
+            self.anchor = None;
+        }
+        self.cursor.pos = if end { self.row().len() } else { 0 };
     }
 
     /// Deletes the whole node before or after the cursor in one go.

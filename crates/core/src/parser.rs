@@ -458,6 +458,83 @@ impl<'m> Parser<'m> {
         None
     }
 
+    /// The contents of a text command, from its opening brace. Characters
+    /// are kept one by one; math inside the text, written as `$...$` or
+    /// `\ensuremath{...}`, becomes an `ensuremath` structure that is
+    /// edited as math.
+    fn parse_text(&mut self) -> Row {
+        let backslash = char::from(92);
+        self.pos += 1;
+        let mut out = Row::new();
+        let mut depth = 1usize;
+        while let Some(c) = self.peek() {
+            if c == backslash {
+                let name = self.peek_control().unwrap_or_default();
+                if name == "ensuremath" {
+                    let save = self.pos;
+                    self.read_control();
+                    self.skip_space();
+                    if self.peek() == Some('{') {
+                        self.pos += 1;
+                        let math = self.parse_row(Stop::Brace);
+                        self.expect('}');
+                        out.push(Node::cmd("ensuremath", vec![math]));
+                        continue;
+                    }
+                    self.pos = save;
+                }
+                if commands::TEXT_SYMBOLS.contains(&name.as_str()) {
+                    self.read_control();
+                    // The empty group that keeps the next letter apart.
+                    if self.src[self.pos..].starts_with(&['{', '}']) {
+                        self.pos += 2;
+                    }
+                    out.push(Node::Sym(name));
+                    continue;
+                }
+                // Anything else stays as it is written, the character
+                // after the backslash included.
+                out.push(Node::Char(c));
+                self.pos += 1;
+                if let Some(next) = self.peek() {
+                    out.push(Node::Char(next));
+                    self.pos += 1;
+                }
+                continue;
+            }
+            self.pos += 1;
+            match c {
+                '$' => {
+                    // Math up to the next dollar sign outside braces.
+                    match self.find_at_depth_zero("$") {
+                        Some(end) => {
+                            let text: String = self.src[self.pos..end].iter().collect();
+                            let mut sub = Parser::new(&text, self.macros);
+                            sub.params = self.params;
+                            let mut math = parse_fragment(sub);
+                            self.warnings.append(&mut math.warnings);
+                            out.push(Node::cmd("ensuremath", vec![math.value]));
+                            self.pos = end + 1;
+                        }
+                        None => out.push(Node::Char(c)),
+                    }
+                    continue;
+                }
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return out;
+                    }
+                }
+                _ => {}
+            }
+            out.push(Node::Char(c));
+        }
+        self.warn("missing `}`".into());
+        out
+    }
+
     /// `#n` at the current position.
     fn param_ahead(&self) -> Option<String> {
         let text: String = self.src.get(self.pos..self.pos + 2)?.iter().collect();
@@ -583,7 +660,7 @@ impl<'m> Parser<'m> {
             _ if commands::is_text_command(&name) => {
                 self.skip_space();
                 if self.peek() == Some('{') {
-                    let body = self.read_balanced().chars().map(Node::Char).collect();
+                    let body = self.parse_text();
                     row.push(Node::Text { name, body });
                 } else {
                     row.push(Node::Sym(name));

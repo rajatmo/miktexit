@@ -119,7 +119,7 @@ The keys follow LyX's math editor, and the aim is full parity with it: [docs/lyx
 | A structure by shortcut | Alt+M, then a key: F fraction, S root, U sum, I integral, `(` delimiters, G then a letter for Greek |
 | Leave the current structure | Space or Right |
 | Move between numerator and denominator, or scripts | Up, Down |
-| Move over a whole structure | Ctrl+Left, Ctrl+Right |
+| Move by a word: a run of symbols, or a whole structure | Ctrl+Left, Ctrl+Right |
 | Next cell of a fraction or matrix | Tab |
 | A space; press Space after it to widen it | Ctrl+Space |
 | Wrap something in a fraction, root or delimiters | Select it, then insert the structure |
@@ -127,7 +127,8 @@ The keys follow LyX's math editor, and the aim is full parity with it: [docs/lyx
 | A TeX group `{…}` | `\{`; a `{` typed alone is the visible brace |
 | A font: calligraphic, underline, typewriter; more after Alt+C | Ctrl+E, Ctrl+U, Ctrl+Shift+P |
 | Equation numbers on or off | Alt+M, N |
-| Remove a structure but keep its contents | Backspace at the front of one of its cells |
+| Remove a structure but keep the cell the cursor is in | Backspace at the front of that cell |
+| Math inside `\text` | Ctrl+M |
 
 After Alt+M the app shows what each following key does. Backspace on a whole structure selects it first and deletes it on the second press. Editing the LaTeX pane updates the editor, and the other way round. LaTeX the editor does not understand is kept as it is, and shown in red once TeX has rejected it; a command that a package in the preamble defines is drawn as its name.
 

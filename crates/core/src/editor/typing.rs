@@ -39,9 +39,29 @@ impl Editor {
             return;
         }
         if self.in_text() {
+            // In text, as in LyX: a backslash still starts a command, a
+            // second space in a row is dropped, and the two characters
+            // TeX would read as math become their text forms.
+            let pos = self.cursor.pos;
+            let node = match c {
+                c if c == char::from(92) => {
+                    self.checkpoint();
+                    self.delete_selection();
+                    self.pending = Some(Pending { name: String::new(), selection: Row::new() });
+                    return;
+                }
+                ' ' if pos > 0 && self.row().get(pos - 1) == Some(&Node::Char(' ')) && self.range().is_none() => return,
+                '^' => Node::sym("textasciicircum"),
+                '~' => Node::sym("textasciitilde"),
+                // TeX's text font has other signs in the places of these.
+                '<' => Node::sym("textless"),
+                '>' => Node::sym("textgreater"),
+                '|' => Node::sym("textbar"),
+                c => Node::Char(c),
+            };
             self.checkpoint();
             self.delete_selection();
-            self.insert_node(Node::Char(c));
+            self.insert_node(node);
             return;
         }
         match c {
