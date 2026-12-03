@@ -24,6 +24,11 @@ Out of scope, as they belong to LyX's documents and not to one equation: referen
 | `\\` typed gives `\backslash`, `\^` gives `\mathcircumflex`, `\ ` the control space, `~` gives `\sim` | Same |
 | `{` straight after a command without arguments opens a TeX group | Same |
 | Ctrl+Enter: a one-line formula becomes `align`, split at its first relation; the line breaks at the cursor and what is right of it moves down | Same |
+| Alt+M c a/e/z/x, Alt+M w a/e/z/x | Add and remove a line left or right of a column (arrays), above or below a row |
+| Alt+M c l/m/r, Alt+M w t/m/b | Column alignment and vertical alignment of an array |
+| Alt+M w i (`append-row`) adds an empty row; Ctrl+Enter breaks the line | Same |
+| Delete at the end of a cell joins the next cell onto it, from the last column the next row; over an empty stretch the two rows become one; an empty one-cell structure is deleted | Same |
+| Home and End: the cell, then the row, then the whole grid, then out of the structure | Same |
 | Left and Right do not enter scripts; structures are deleted in two steps; Tab wraps to the first cell | Same |
 | `\bigl(` … `\Biggr)` (`math-bigdelim`): the size command and its delimiter are one object | Same, typed or read from LaTeX |
 | Delimiter dialog (`dialog-show mathdelimiter`): any pair, one side empty, growing or one of four fixed sizes | Insert › More delimiters › Any pair, any size… |
@@ -42,8 +47,6 @@ Sizes are rough: S a few hours, M a day or so, L several days.
 | Alt+M m, Ctrl+M (`math-mode`) inside text | LyX inserts `\ensuremath`; here another `\text` is nested | S |
 | Alt+M Shift+N (`math-number-line-toggle`) | Numbering one line of an align (`\nonumber`) | M |
 | Alt+M o 1–9 | Macro argument placeholders | with macro editing |
-| Alt+M c a/e/z/x, Alt+M w a/e/z/x | Add and delete vertical and horizontal lines | M |
-| Alt+M w t/m/b, Alt+M c l/m/r | Vertical alignment of a grid, alignment of a column | M |
 | Alt+M underscore | `\underbar` (here `\underline`) | S |
 | Ctrl+Shift+`*`, Ctrl+Shift+`_` | Unfold and fold a macro | with macro editing |
 | Ctrl+L (`ert-insert`) | Same as typing `\` | S |
@@ -68,17 +71,15 @@ Sizes are rough: S a few hours, M a day or so, L several days.
 | Text typed in math that only exists in text mode is wrapped in `\text` | Inserted as it is | M |
 | In `\text`: double spaces are dropped, `^` and `~` become text characters, `\` starts a command | Every character is literal | M |
 | Backspace at the front of a cell keeps only that cell | Keeps all cells | S |
-| Delete at the end of a cell joins the next cell or row, or removes an empty row | Does nothing | M |
-| Home and End go to the cell, then the row, then the first cell | Cell, then the outermost row | S |
 | Several grid cells can be selected together; a paste is spread over cells | A selection stays in one cell; a pasted grid is wrapped in `aligned` | L |
 | Auto-correction (`lib/autocorrect`, off by default) | None | M |
 
 ### Toolbar, panels and menus
 
 - Panels for spaces and phantoms, styles, fraction kinds (`\nicefrac`, `\unitfrac`, `\tfrac`, `\dfrac`, `\cfrac`, binomials), all fonts, text kinds, decorations, dots, fixed-size delimiters.
-- Edit › Math: numbering, a limits submenu, text properties, split cell, lines above, below, left and right.
+- Edit › Math: numbering, a limits submenu, text properties, split cell.
 - Insert › Math: array, alignedat, gathered, split.
-- Context menu: rows and columns with alignment and lines; a space's kind and length by right-click.
+- Context menu: a space's kind and length by right-click.
 
 ### Structures the editor has no cell-based support for
 

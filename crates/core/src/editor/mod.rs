@@ -20,6 +20,8 @@ mod lyx;
 mod movement;
 mod typing;
 
+pub use grids::GridFeature;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cursor {
     pub path: Path,

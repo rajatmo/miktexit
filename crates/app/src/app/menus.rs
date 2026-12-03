@@ -176,17 +176,48 @@ impl App {
     }
 
     pub(super) fn grid_menu(&mut self, ui: &mut egui::Ui) {
-        for (label, keys, action) in [
-            ("Add row", "Ctrl+Enter", Action::RowAdd),
-            ("Delete row", "Alt+M W D", Action::RowDelete),
-            ("Copy row", "Alt+M W C", Action::RowCopy),
-            ("Add column", "Alt+M C I", Action::ColumnAdd),
-            ("Delete column", "Alt+M C D", Action::ColumnDelete),
-            ("Copy column", "Alt+M C C", Action::ColumnCopy),
-        ] {
-            if ui.add(egui::Button::new(label).shortcut_text(keys)).clicked() {
-                self.apply(action);
-                ui.close_menu();
+        use miktexit_core::editor::GridFeature as G;
+        let groups: [&[(&str, &str, Action)]; 4] = [
+            &[
+                ("Add row", "Alt+M W I", Action::RowAdd),
+                ("Delete row", "Alt+M W D", Action::RowDelete),
+                ("Copy row", "Alt+M W C", Action::RowCopy),
+                ("Swap row with the next", "Alt+M W S", Action::RowSwap),
+            ],
+            &[
+                ("Add column", "Alt+M C I", Action::ColumnAdd),
+                ("Delete column", "Alt+M C D", Action::ColumnDelete),
+                ("Copy column", "Alt+M C C", Action::ColumnCopy),
+                ("Swap column with the next", "Alt+M C S", Action::ColumnSwap),
+            ],
+            &[
+                ("Add line above", "Alt+M W A", Action::Grid(G::HlineAbove(true))),
+                ("Add line below", "Alt+M W Z", Action::Grid(G::HlineBelow(true))),
+                ("Add line on the left", "Alt+M C A", Action::Grid(G::VlineLeft(true))),
+                ("Add line on the right", "Alt+M C Z", Action::Grid(G::VlineRight(true))),
+                ("Remove line above", "Alt+M W E", Action::Grid(G::HlineAbove(false))),
+                ("Remove line below", "Alt+M W X", Action::Grid(G::HlineBelow(false))),
+                ("Remove line on the left", "Alt+M C E", Action::Grid(G::VlineLeft(false))),
+                ("Remove line on the right", "Alt+M C X", Action::Grid(G::VlineRight(false))),
+            ],
+            &[
+                ("Align column left", "Alt+M C L", Action::Grid(G::Align('l'))),
+                ("Align column centre", "Alt+M C M", Action::Grid(G::Align('c'))),
+                ("Align column right", "Alt+M C R", Action::Grid(G::Align('r'))),
+                ("Top row on the line", "Alt+M W T", Action::Grid(G::Valign('t'))),
+                ("Middle on the line", "Alt+M W M", Action::Grid(G::Valign('c'))),
+                ("Bottom row on the line", "Alt+M W B", Action::Grid(G::Valign('b'))),
+            ],
+        ];
+        for (i, group) in groups.iter().enumerate() {
+            if i > 0 {
+                ui.separator();
+            }
+            for (label, keys, action) in *group {
+                if ui.add(egui::Button::new(*label).shortcut_text(*keys)).clicked() {
+                    self.apply(*action);
+                    ui.close_menu();
+                }
             }
         }
     }

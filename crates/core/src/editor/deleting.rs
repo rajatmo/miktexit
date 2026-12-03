@@ -112,6 +112,18 @@ impl Editor {
         self.anchor = None;
         let pos = self.cursor.pos;
         if pos >= self.row().len() {
+            // At the end of a cell, as in LyX: in a grid the next cell or
+            // row is joined on; an empty structure of one cell goes.
+            if self.delete_at_cell_end() || self.cursor.path.len() < 2 || !self.row().is_empty() {
+                return;
+            }
+            if self.formula.owner_at(&self.cursor.path).is_some_and(|n| n.cell_count() == 1) {
+                self.checkpoint();
+                let step = self.cursor.path.pop().expect("nested");
+                self.row_mut().remove(step.node);
+                self.cursor.pos = step.node;
+                self.sanitize();
+            }
             return;
         }
         let simple = self.in_text() || self.row()[pos].cell_count() == 0;

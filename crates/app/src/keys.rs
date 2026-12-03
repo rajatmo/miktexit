@@ -3,6 +3,8 @@
 //! LyX uses prefix keys: Alt+M starts a sequence, and the next key (or two)
 //! picks the command, e.g. Alt+M F for a fraction or Alt+M G A for alpha.
 
+use miktexit_core::editor::GridFeature;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
     /// Insert a command, symbol or environment by name.
@@ -29,6 +31,8 @@ pub enum Action {
     RowDelete,
     RowCopy,
     RowSwap,
+    /// Lines and alignment of an array or matrix.
+    Grid(GridFeature),
     ColumnAdd,
     ColumnDelete,
     ColumnCopy,
@@ -142,6 +146,13 @@ pub fn resolve(prefix: Prefix, key: char) -> Outcome {
             'd' => ColumnDelete,
             'c' => ColumnCopy,
             's' => ColumnSwap,
+            'a' => Grid(GridFeature::VlineLeft(true)),
+            'e' => Grid(GridFeature::VlineLeft(false)),
+            'z' => Grid(GridFeature::VlineRight(true)),
+            'x' => Grid(GridFeature::VlineRight(false)),
+            'l' => Grid(GridFeature::Align('l')),
+            'm' => Grid(GridFeature::Align('c')),
+            'r' => Grid(GridFeature::Align('r')),
             _ => return Outcome::Unknown,
         },
         Prefix::Row => match key {
@@ -149,6 +160,13 @@ pub fn resolve(prefix: Prefix, key: char) -> Outcome {
             'd' => RowDelete,
             'c' => RowCopy,
             's' => RowSwap,
+            'a' => Grid(GridFeature::HlineAbove(true)),
+            'e' => Grid(GridFeature::HlineAbove(false)),
+            'z' => Grid(GridFeature::HlineBelow(true)),
+            'x' => Grid(GridFeature::HlineBelow(false)),
+            't' => Grid(GridFeature::Valign('t')),
+            'm' => Grid(GridFeature::Valign('c')),
+            'b' => Grid(GridFeature::Valign('b')),
             _ => return Outcome::Unknown,
         },
         Prefix::Limits => match key {
@@ -203,9 +221,23 @@ pub fn hints(prefix: Prefix) -> (&'static str, &'static [(&'static str, &'static
             &[("I", "inline"), ("D", "display"), ("A", "align"), ("G", "gather"), ("M", "multline"), ("E", "eqnarray")],
         ),
         Prefix::Column => {
-            ("Alt+M C", &[("I", "add column"), ("D", "delete column"), ("C", "copy column"), ("S", "swap with next")])
+            (
+                "Alt+M C",
+                &[
+                    ("I", "add column"), ("D", "delete column"), ("C", "copy column"), ("S", "swap with next"),
+                    ("A  E", "line on the left: add, remove"), ("Z  X", "line on the right: add, remove"),
+                    ("L  M  R", "align left, centre, right"),
+                ],
+            )
         }
-        Prefix::Row => ("Alt+M W", &[("I", "add row"), ("D", "delete row"), ("C", "copy row"), ("S", "swap with next")]),
+        Prefix::Row => (
+            "Alt+M W",
+            &[
+                ("I", "add row"), ("D", "delete row"), ("C", "copy row"), ("S", "swap with next"),
+                ("A  E", "line above: add, remove"), ("Z  X", "line below: add, remove"),
+                ("T  M  B", "top, middle or bottom row on the line"),
+            ],
+        ),
         Prefix::Limits => ("Alt+M Shift+L", &[("L", "above and below"), ("N", "to the side"), ("Space", "default")]),
         Prefix::Font => (
             "Alt+C",
@@ -239,7 +271,7 @@ pub const REFERENCE: &[(&str, &[(&str, &str)])] = &[
             ("Ctrl+← →", "Move over a whole structure"),
             ("↑ ↓", "Numerator/denominator, scripts, matrix rows"),
             ("Tab, Shift+Tab", "Next or previous cell"),
-            ("Home, End", "Start or end of the cell"),
+            ("Home, End", "Start or end of the cell; again: of the row, of the grid, then out of the structure"),
             ("Shift+arrows", "Select"),
             ("Ctrl+A", "Select all"),
         ],
@@ -273,7 +305,9 @@ pub const REFERENCE: &[(&str, &[(&str, &str)])] = &[
     (
         "Other",
         &[
-            ("Ctrl+Enter", "New row"),
+            ("Ctrl+Enter", "Break the line at the cursor"),
+            ("Delete at the end of a cell", "Join the next cell or row onto this one"),
+            ("Alt+M W …,  Alt+M C …", "Rows and columns: add, delete, copy, swap, lines, alignment"),
             ("Ctrl+Shift+M", "Inline or display"),
             ("Ctrl+B, Ctrl+Alt+B, Ctrl+E", "Bold symbol, bold, italic"),
             ("Ctrl+Z, Ctrl+Y", "Undo, redo"),

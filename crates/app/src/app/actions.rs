@@ -28,7 +28,12 @@ impl App {
                 "display" => Hull::Display,
                 other => Hull::Env(other.into()),
             }),
-            Action::RowAdd => self.editor.insert_row(),
+            Action::RowAdd => self.editor.append_row(),
+            Action::Grid(feature) => {
+                if let Err(why) = self.editor.grid_feature(feature) {
+                    self.say(why);
+                }
+            }
             Action::RowDelete => self.editor.delete_row(),
             Action::RowCopy => self.editor.copy_row(),
             Action::RowSwap => self.editor.swap_row(),

@@ -456,11 +456,126 @@ fn selection_between_two_places_in_the_tree() {
     ed.set_cursor(inside(1, 0), 1, false);
     ed.move_home(false);
     assert_eq!((ed.cursor().path.len(), ed.cursor().pos), (2, 0));
+    // Out in front of the root, as in LyX, then to the start of the line.
+    ed.move_home(false);
+    assert_eq!((ed.cursor().path.len(), ed.cursor().pos), (1, 1));
     ed.move_home(false);
     assert_eq!((ed.cursor().path.len(), ed.cursor().pos), (1, 0));
     ed.set_cursor(inside(1, 0), 2, false);
     ed.move_end(false);
+    assert_eq!((ed.cursor().path.len(), ed.cursor().pos), (1, 2));
+    ed.move_end(false);
     assert_eq!((ed.cursor().path.len(), ed.cursor().pos), (1, 3));
+}
+
+#[test]
+fn home_and_end_step_through_a_grid() {
+    let (mut ed, _) = Editor::from_latex("\\begin{matrix}ab&cd\\\\ef&gh\\end{matrix}");
+    let cell = |n: usize| vec![miktexit_core::Step { node: 0, cell: 0 }, miktexit_core::Step { node: 0, cell: n }];
+    let at = |ed: &Editor| (ed.cursor().path.len(), ed.cursor().path.last().map(|s| s.cell), ed.cursor().pos);
+    // From inside the last cell: its start, the row's first cell, the
+    // grid's first cell, then out in front.
+    ed.set_cursor(cell(3), 1, false);
+    ed.move_home(false);
+    assert_eq!(at(&ed), (2, Some(3), 0));
+    ed.move_home(false);
+    assert_eq!(at(&ed), (2, Some(2), 0));
+    ed.move_home(false);
+    assert_eq!(at(&ed), (2, Some(0), 0));
+    ed.move_home(false);
+    assert_eq!((ed.cursor().path.len(), ed.cursor().pos), (1, 0));
+    // And the other way.
+    ed.set_cursor(cell(0), 1, false);
+    ed.move_end(false);
+    assert_eq!(at(&ed), (2, Some(0), 2));
+    ed.move_end(false);
+    assert_eq!(at(&ed), (2, Some(1), 2));
+    ed.move_end(false);
+    assert_eq!(at(&ed), (2, Some(3), 2));
+    ed.move_end(false);
+    assert_eq!((ed.cursor().path.len(), ed.cursor().pos), (1, 1));
+}
+
+#[test]
+fn delete_at_the_end_of_a_cell_joins_cells_and_rows() {
+    let grid = |src: &str, cell: usize, pos: usize| {
+        let (mut ed, _) = Editor::from_latex(src);
+        ed.set_cursor(vec![miktexit_core::Step { node: 0, cell: 0 }, miktexit_core::Step { node: 0, cell }], pos, false);
+        ed.delete();
+        write_row(ed.formula().body())
+    };
+    let m = "\\begin{matrix}a&b&c\\\\d&e&f\\end{matrix}";
+    // The next cell is joined on and the rest of the row moves up.
+    assert_eq!(grid(m, 0, 1), "\\begin{matrix}ab & c & \\\\ d & e & f\\end{matrix}");
+    // From the last column the whole next row is taken up.
+    assert_eq!(grid(m, 2, 1), "\\begin{matrix}a & b & cdef\\end{matrix}");
+    // At the very end there is nothing to join.
+    assert_eq!(grid(m, 5, 1), "\\begin{matrix}a & b & c\\\\ d & e & f\\end{matrix}");
+    // An empty stretch from here to the same place in the next row: the
+    // two rows become one. This undoes a line break.
+    assert_eq!(
+        grid("\\begin{matrix}a&&\\\\&b&c\\end{matrix}", 1, 0),
+        "\\begin{matrix}a & b & c\\end{matrix}"
+    );
+    // An empty last row goes.
+    assert_eq!(grid("\\begin{matrix}a&b\\\\&\\end{matrix}", 2, 0), "\\begin{matrix}a & b\\end{matrix}");
+    // Ctrl+Enter and Delete are opposites.
+    let (mut ed, _) = Editor::from_latex("\\begin{align*}a&=b+c\\end{align*}");
+    ed.set_cursor(vec![miktexit_core::Step { node: 0, cell: 1 }], 2, false);
+    run(&mut ed, "<ROW>");
+    assert_eq!(ed.latex(), "\\begin{align*}\na & =b\\\\\n & +c\n\\end{align*}");
+    ed.set_cursor(vec![miktexit_core::Step { node: 0, cell: 1 }], 2, false);
+    run(&mut ed, "<DEL>");
+    assert_eq!(ed.latex(), "\\begin{align*}\na & =b+c\n\\end{align*}");
+    // An empty structure of one cell is deleted from inside.
+    assert_eq!(typed("a\\sqrt <DEL>b"), "ab");
+    // A fraction is not: its cells are not joined.
+    assert_eq!(typed("\\frac a<DEL>"), "\\frac{a}{}");
+}
+
+#[test]
+fn lines_and_alignment_of_an_array() {
+    use miktexit_core::editor::GridFeature::*;
+    let (mut ed, _) = Editor::from_latex("\\begin{array}{cc}a&b\\\\c&d\\end{array}");
+    let cell = |n: usize| vec![miktexit_core::Step { node: 0, cell: 0 }, miktexit_core::Step { node: 0, cell: n }];
+    ed.set_cursor(cell(0), 1, false);
+    assert_eq!(ed.grid_feature(VlineRight(true)), Ok(()));
+    assert_eq!(ed.grid_feature(VlineLeft(true)), Ok(()));
+    assert_eq!(ed.grid_feature(Align('l')), Ok(()));
+    assert_eq!(ed.grid_feature(Valign('t')), Ok(()));
+    assert_eq!(write_row(ed.formula().body()), "\\begin{array}[t]{|l|c}a & b\\\\ c & d\\end{array}");
+    // Lines above and below a row; the cursor keeps its place in the cell.
+    assert_eq!(ed.grid_feature(HlineAbove(true)), Ok(()));
+    assert_eq!(ed.cursor().pos, 2);
+    assert_eq!(ed.grid_feature(HlineBelow(true)), Ok(()));
+    ed.set_cursor(cell(3), 1, false);
+    assert_eq!(ed.grid_feature(HlineBelow(true)), Ok(()));
+    assert_eq!(
+        write_row(ed.formula().body()),
+        "\\begin{array}[t]{|l|c}\\hline a & b\\\\ \\hline c & d\\\\ \\hline & \\end{array}"
+    );
+    // Taking them away again, and asking for one that is not there.
+    assert_eq!(ed.grid_feature(HlineBelow(false)), Ok(()));
+    assert_eq!(ed.grid_feature(HlineBelow(false)), Err("There is no line there"));
+    assert_eq!(ed.grid_feature(VlineRight(false)), Err("There is no line there"));
+    assert_eq!(ed.grid_feature(Valign('c')), Ok(()));
+    ed.set_cursor(cell(0), 0, false);
+    assert_eq!(ed.grid_feature(HlineAbove(false)), Ok(()));
+    assert_eq!(ed.grid_feature(VlineLeft(false)), Ok(()));
+    assert_eq!(write_row(ed.formula().body()), "\\begin{array}{l|c}a & b\\\\ \\hline c & d\\end{array}");
+    // Each change is one step of undo.
+    run(&mut ed, "<UNDO>");
+    assert_eq!(write_row(ed.formula().body()), "\\begin{array}{|l|c}a & b\\\\ \\hline c & d\\end{array}");
+
+    // A matrix takes horizontal lines but has no column specification.
+    let (mut ed, _) = Editor::from_latex("\\begin{pmatrix}a\\\\b\\end{pmatrix}");
+    ed.set_cursor(cell(1), 0, false);
+    assert_eq!(ed.grid_feature(HlineAbove(true)), Ok(()));
+    assert!(ed.grid_feature(Align('r')).is_err());
+    assert_eq!(write_row(ed.formula().body()), "\\begin{pmatrix}a\\\\ \\hline b\\end{pmatrix}");
+    // Outside any grid nothing happens.
+    let (mut ed, _) = Editor::from_latex("x");
+    assert!(ed.grid_feature(HlineAbove(true)).is_err());
 }
 
 // ---- the user's macros ------------------------------------------------------

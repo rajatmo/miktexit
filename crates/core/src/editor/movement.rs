@@ -179,9 +179,23 @@ impl Editor {
             self.anchor.get_or_insert(self.cursor.pos);
         } else {
             self.anchor = None;
-            if self.cursor.pos == 0 && self.cursor.path.len() > 1 {
+            if self.cursor.pos == 0 {
+                // Already at the start of the cell: as in LyX, on to the
+                // first cell of the row, then the first cell of all, then
+                // out in front of the structure.
+                let depth = self.cursor.path.len() - 1;
+                let idx = self.cursor.path[depth].cell;
+                let (cols, _) = self.cells_at(depth);
                 let old = self.cursor.path.clone();
-                self.cursor.path.truncate(1);
+                if !idx.is_multiple_of(cols) {
+                    self.cursor.path[depth].cell = idx - idx % cols;
+                } else if idx != 0 {
+                    self.cursor.path[depth].cell = 0;
+                } else if let Some(step) = (depth > 0).then(|| self.cursor.path.pop()).flatten() {
+                    self.cursor.pos = step.node;
+                    self.left_row(old);
+                    return;
+                }
                 self.left_row(old);
             }
         }
@@ -195,9 +209,21 @@ impl Editor {
             self.anchor.get_or_insert(self.cursor.pos);
         } else {
             self.anchor = None;
-            if self.cursor.pos == self.row().len() && self.cursor.path.len() > 1 {
+            if self.cursor.pos == self.row().len() {
+                // The mirror image of Home.
+                let depth = self.cursor.path.len() - 1;
+                let idx = self.cursor.path[depth].cell;
+                let (cols, cells) = self.cells_at(depth);
                 let old = self.cursor.path.clone();
-                self.cursor.path.truncate(1);
+                if !(idx + 1).is_multiple_of(cols) {
+                    self.cursor.path[depth].cell = idx + cols - 1 - idx % cols;
+                } else if idx + 1 < cells {
+                    self.cursor.path[depth].cell = cells - 1;
+                } else if let Some(step) = (depth > 0).then(|| self.cursor.path.pop()).flatten() {
+                    self.cursor.pos = step.node + 1;
+                    self.left_row(old);
+                    return;
+                }
                 self.left_row(old);
             }
         }
