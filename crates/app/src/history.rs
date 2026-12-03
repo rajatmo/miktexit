@@ -51,7 +51,7 @@ fn decode(text: &str) -> String {
 impl History {
     /// The history stored for this user.
     pub fn load() -> History {
-        let file = std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("miktexit").join("history.txt"));
+        let file = crate::paths::data_dir().map(|d| d.join("history.txt"));
         let mut history = History { entries: Vec::new(), file };
         if let Some(text) = history.file.as_ref().and_then(|f| std::fs::read_to_string(f).ok()) {
             for line in text.lines() {

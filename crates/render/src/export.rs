@@ -167,7 +167,7 @@ fn export_plain(rendered: &Rendered, format: Format, scale: f32) -> Result<Vec<u
             let mut cmd = Command::new("pdftops");
             cmd.current_dir(&dir.path).args(["-eps", "eq.pdf", "eq.eps"]);
             let out = run(&mut cmd)
-                .map_err(|_| RenderError::Tool("`pdftops` was not found on PATH (it ships with MiKTeX).".into()))?;
+                .map_err(|_| RenderError::Tool(format!("`pdftops` was not found on PATH. {PDFTOPS_HINT}")))?;
             if !out.status.success() {
                 return Err(convert(String::from_utf8_lossy(&out.stderr).into_owned()));
             }
@@ -319,3 +319,7 @@ fn svg_length(svg: &str, name: &str) -> Option<f32> {
     }
     None
 }
+#[cfg(windows)]
+const PDFTOPS_HINT: &str = "It ships with MiKTeX.";
+#[cfg(not(windows))]
+const PDFTOPS_HINT: &str = "It is part of Poppler; on Debian and Ubuntu install the `poppler-utils` package.";

@@ -182,13 +182,12 @@ impl MathFont {
         Ok(MathFont { face, data, upem })
     }
 
-    /// Loads a math font from the MiKTeX installation.
+    /// Loads a math font from the TeX installation (MiKTeX or TeX Live).
     ///
-    /// Asking MiKTeX where the font is takes a noticeable fraction of a
+    /// Asking TeX where the font is takes a noticeable fraction of a
     /// second, so the answer is remembered between runs.
-    pub fn from_miktex() -> Result<MathFont, String> {
-        let cache = std::env::var_os("LOCALAPPDATA")
-            .map(|dir| std::path::PathBuf::from(dir).join("miktexit").join("math-font-path.txt"));
+    pub fn from_tex() -> Result<MathFont, String> {
+        let cache = cache_dir().map(|dir| dir.join("math-font-path.txt"));
         if let Some(path) = cache.as_ref().and_then(|c| std::fs::read_to_string(c).ok()) {
             if let Ok(data) = std::fs::read(path.trim()) {
                 if let Ok(font) = MathFont::from_bytes(data) {
@@ -205,7 +204,7 @@ impl MathFont {
                 cmd.creation_flags(0x0800_0000);
             }
             let Ok(out) = cmd.output() else {
-                return Err("`kpsewhich` was not found on PATH. miktexit needs MiKTeX.".into());
+                return Err(format!("`kpsewhich` was not found on PATH. miktexit needs {TEX}."));
             };
             let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
             if !path.is_empty() {
@@ -220,7 +219,7 @@ impl MathFont {
                 return Ok(font);
             }
         }
-        Err("no OpenType math font found in MiKTeX (install the `lm-math` package)".into())
+        Err(format!("no OpenType math font found in the TeX installation. {FONT_HINT}"))
     }
 
     /// The raw font file, for sharing the font with a UI toolkit.
@@ -340,5 +339,26 @@ impl MathFont {
             out = build(repeats);
         }
         out
+    }
+}
+
+/// The TeX distribution miktexit runs on here.
+#[cfg(windows)]
+const TEX: &str = "MiKTeX";
+#[cfg(not(windows))]
+const TEX: &str = "TeX Live (or MiKTeX)";
+
+#[cfg(windows)]
+const FONT_HINT: &str = "Install the `lm-math` package in MiKTeX.";
+#[cfg(not(windows))]
+const FONT_HINT: &str = "Install Latin Modern Math: the `lm-math` package of TeX Live, or `fonts-lmodern` on Debian and Ubuntu.";
+
+/// Where things that can be worked out again are kept between runs.
+fn cache_dir() -> Option<std::path::PathBuf> {
+    let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(std::path::PathBuf::from);
+    if cfg!(windows) {
+        var("LOCALAPPDATA").map(|d| d.join("miktexit"))
+    } else {
+        var("XDG_CACHE_HOME").or_else(|| var("HOME").map(|h| h.join(".cache"))).map(|d| d.join("miktexit"))
     }
 }

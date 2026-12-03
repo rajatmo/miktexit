@@ -14,7 +14,7 @@ fn main() {
     let first: usize = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(0);
     let count: usize = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(usize::MAX);
 
-    let font = MathFont::from_miktex().expect("math font");
+    let font = MathFont::from_tex().expect("math font");
     let engine = Engine::new(&font, 26.0);
     let corpus: Vec<&str> = include_str!("../../core/tests/corpus.tex")
         .lines()

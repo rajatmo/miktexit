@@ -8,7 +8,7 @@ There are three ways in, from least to most coupling. All were exercised; the la
 | Editing session: `miktexit --edit FILE` | to start a process and wait | "insert equation" and "edit equation" with the real editor |
 | Library: `miktexit-embed` | to be written in Rust | typesetting without a process per equation boundary; own caching |
 
-In every case MiKTeX must be on PATH on the user's machine.
+In every case TeX must be on PATH on the user's machine: MiKTeX on Windows, TeX Live or MiKTeX on Linux.
 
 ## What the host gets
 

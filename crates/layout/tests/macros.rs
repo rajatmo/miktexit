@@ -51,7 +51,7 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Fixture {
-        Fixture { font: MathFont::from_miktex().expect("math font from MiKTeX"), macros: Macros::parse(PREAMBLE) }
+        Fixture { font: MathFont::from_tex().expect("math font from MiKTeX"), macros: Macros::parse(PREAMBLE) }
     }
 
     fn with(&self, src: &str) -> (Formula, Layout) {

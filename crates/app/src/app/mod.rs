@@ -361,7 +361,7 @@ impl App {
                 ui.heading("miktexit cannot start");
                 ui.add_space(8.0);
                 ui.label(message);
-                ui.label("miktexit needs MiKTeX on PATH, with the lm-math package installed.");
+                ui.label(format!("miktexit needs {} on PATH, with the Latin Modern Math font (lm-math).", miktexit_render::TEX));
             });
             return;
         }

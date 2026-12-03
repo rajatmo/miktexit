@@ -1,0 +1,12 @@
+#!/bin/sh
+# Starts the editor, or with `--cli` as the first argument the command
+# line tool:
+#   miktexit-x86_64.AppImage                      the window
+#   miktexit-x86_64.AppImage --edit eq.png        an editing session
+#   miktexit-x86_64.AppImage --cli render ...     miktexit-cli
+here="$(dirname "$(readlink -f "$0")")"
+if [ "$1" = "--cli" ]; then
+    shift
+    exec "$here/usr/bin/miktexit-cli" "$@"
+fi
+exec "$here/usr/bin/miktexit" "$@"

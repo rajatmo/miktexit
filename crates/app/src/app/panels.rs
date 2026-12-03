@@ -227,7 +227,7 @@ impl App {
     }
 
     pub(super) fn preview_panel(&mut self, ui: &mut egui::Ui) {
-        if !Self::panel_header(ui, "Typeset by MiKTeX") {
+        if !Self::panel_header(ui, if cfg!(windows) { "Typeset by MiKTeX" } else { "Typeset by TeX" }) {
             self.settings.preview = false;
             self.focus_canvas = true;
         }

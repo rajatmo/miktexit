@@ -3,7 +3,7 @@ name = "miktexit"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "A LaTeXiT-style equation editor for Windows on MiKTeX"
+description = "A LaTeXiT-style equation editor on MiKTeX (Windows) and TeX Live (Linux)"
 
 [dependencies]
 miktexit-core = { path = "../core" }
@@ -12,5 +12,7 @@ miktexit-render = { path = "../render" }
 miktexit-embed = { path = "../embed" }
 eframe = "0.29"
 tiny-skia = "0.11"
-clipboard-win = "5"
 rfd = "0.15"
+
+[target.'cfg(windows)'.dependencies]
+clipboard-win = "5"

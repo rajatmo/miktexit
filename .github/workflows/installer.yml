@@ -1,5 +1,5 @@
-# Builds the Windows installer on every push, and publishes it as a GitHub
-# release when a version tag is pushed:
+# Builds the Windows installer and the Linux AppImage on every push, and
+# publishes them as a GitHub release when a version tag is pushed:
 #
 #   git tag v0.2.0        (the same version as in Cargo.toml)
 #   git push origin v0.2.0
@@ -15,11 +15,15 @@ on:
 permissions:
   contents: read
 
+# The runners have no TeX, so only the tests that need neither its math
+# font nor its programs run here. The rest run on a developer's machine
+# with `cargo test --workspace -- --include-ignored`.
+env:
+  TESTS: -p miktexit-core -p miktexit-render -p miktexit-embed
+
 jobs:
-  build:
+  windows:
     runs-on: windows-latest
-    permissions:
-      contents: write   # to create the release; unused on ordinary pushes
     steps:
       - uses: actions/checkout@v4
 
@@ -32,15 +36,9 @@ jobs:
           $version = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
           if (-not $version) { throw 'No version found in Cargo.toml' }
           "version=$version" >> $env:GITHUB_OUTPUT
-          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
-            throw "The tag $env:GITHUB_REF_NAME does not match version $version in Cargo.toml"
-          }
 
-      # The runner has no MiKTeX, so only the tests that need neither its
-      # math font nor its programs run here. The rest run on a developer's
-      # machine with `cargo test --workspace -- --include-ignored`.
       - name: Test
-        run: cargo test -p miktexit-core -p miktexit-render -p miktexit-embed
+        run: cargo test ${{ env.TESTS }}
 
       - name: Install WiX
         run: |
@@ -59,21 +57,78 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: miktexit-${{ steps.version.outputs.version }}-x64
+          name: windows
           path: |
             dist/*.msi
             dist/*.zip
           if-no-files-found: error
 
+  linux:
+    # The oldest runner, so the AppImage starts on older systems too.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Test
+        run: cargo test ${{ env.TESTS }}
+
+      - name: Get appimagetool
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/appimagetool" \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x "$RUNNER_TEMP/appimagetool"
+
+      # The runner has no FUSE: AppImages unpack themselves instead.
+      - name: Build the AppImage
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1
+        run: APPIMAGETOOL="$RUNNER_TEMP/appimagetool" sh installer/appimage/build.sh
+
+      - name: Check that it starts
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1
+        run: |
+          chmod +x dist/*.AppImage
+          dist/*.AppImage --cli formats
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*.AppImage
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag against the version
+        id: version
+        run: |
+          version="$(sed -n 's/^version *= *"\([^"]*\)".*/\1/p' Cargo.toml | head -n 1)"
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "The tag $GITHUB_REF_NAME does not match version $version in Cargo.toml" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
       - name: Publish the release
-        if: github.ref_type == 'tag'
-        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          $version = '${{ steps.version.outputs.version }}'
-          $flags = @('--title', "miktexit $version", '--generate-notes', '--verify-tag')
           # Versions before 1.0 are marked as pre-releases.
-          if ($version.StartsWith('0.')) { $flags += '--prerelease' }
-          gh release create $env:GITHUB_REF_NAME (Get-ChildItem dist/*.msi, dist/*.zip) @flags
-          if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }
+          case "$VERSION" in 0.*) pre=--prerelease ;; *) pre= ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --title "miktexit $VERSION" --generate-notes --verify-tag $pre

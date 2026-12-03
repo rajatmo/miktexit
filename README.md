@@ -1,8 +1,8 @@
 # miktexit
 
-A LaTeXiT-style equation editor for Windows, written in Rust on top of MiKTeX.
+A LaTeXiT-style equation editor for Windows and Linux, written in Rust on top of MiKTeX (Windows) or TeX Live (Linux).
 
-Build an equation in a WYSIWYG editor or type its LaTeX, and get it typeset by your real MiKTeX installation. The editor and the LaTeX source beneath it always show the same equation.
+Build an equation in a WYSIWYG editor or type its LaTeX, and get it typeset by your real TeX installation. The editor and the LaTeX source beneath it always show the same equation.
 
 The window opens with the editor in the middle, the History on the left and the typeset preview on the right. The three side panels are ticked in the View menu and remembered; Symbols starts closed:
 
@@ -10,7 +10,7 @@ The window opens with the editor in the middle, the History on the left and the 
 | --- | --- |
 | Symbols | Searchable symbol palette with a row of recently used ones |
 | History (Ctrl+H) | Equations you copied, saved or replaced; click one to bring it back |
-| Typeset preview | The result as MiKTeX typesets it, and the LaTeX log on an error |
+| Typeset preview | The result as TeX typesets it, and the LaTeX log on an error |
 
 The design decisions are in [docs/ui-plan.md](docs/ui-plan.md), the code structure in [docs/architecture.md](docs/architecture.md).
 
@@ -30,8 +30,22 @@ or by linking the `miktexit-embed` crate. `integration/deckcraft-host` tests the
 
 ## Requirements
 
+On Windows:
+
 - Windows 10 or 11
-- [MiKTeX](https://miktex.org) on PATH, with the `lm-math` package (no other TeX distribution is supported)
+- [MiKTeX](https://miktex.org) on PATH, with the `lm-math` package (no other TeX distribution is supported on Windows)
+
+On Linux:
+
+- TeX Live (MiKTeX also works) with `latex`, `dvisvgm`, `kpsewhich` and the Latin Modern Math font on PATH
+- `wl-clipboard` (Wayland) or `xclip` (X11) for copying; `poppler-utils` for EPS output
+
+On Debian and Ubuntu that is:
+
+```sh
+sudo apt install texlive-latex-extra texlive-fonts-recommended dvisvgm fonts-lmodern wl-clipboard xclip poppler-utils
+```
+
 - Rust, to build
 
 ## Run
@@ -58,6 +72,25 @@ builds `dist\miktexit-<version>-x64.msi` with WiX 5 (the script's header says ho
 - replaces an older version when a newer one is installed, and can be uninstalled from Windows' list of installed apps
 
 It does not install MiKTeX. The version comes from `Cargo.toml`; the licence page is left out until the licence is final.
+
+On Linux the release is an AppImage:
+
+```sh
+sh installer/appimage/build.sh
+```
+
+builds `dist/miktexit-<version>-x86_64.AppImage` (the script's header says where to get `appimagetool`). It holds the two programs and does not bundle TeX. Run it to open the editor; `--cli` as the first argument runs `miktexit-cli`:
+
+```sh
+./miktexit-0.1.0-x86_64.AppImage --cli render 'E=mc^2' --out eq.png
+```
+
+Both are built by GitHub Actions on every push, and published as a release when a tag `v<version>` is pushed.
+
+### Differences on Linux
+
+- A copy offers one type only (SVG, PNG and so on), without the PNG and bitmap fallbacks Windows gets, so a program that does not take that type pastes nothing. PDF, EPS and DVI are copied as a file.
+- Preferences are in `~/.config/miktexit` and the history in `~/.local/share/miktexit`.
 
 ## Using the editor
 
@@ -114,11 +147,11 @@ The typesetting uses the `article` class and crops to the ink with `dvisvgm`. Th
 | --- | --- |
 | `crates/core` | Formula model, LaTeX parser and writer, editing commands, undo. No dependencies. |
 | `crates/layout` | On-screen layout from the math font's OpenType MATH table, and drawing |
-| `crates/render` | MiKTeX pipeline: `latex`, then `dvisvgm`, cropped to the ink |
+| `crates/render` | TeX pipeline: `latex`, then `dvisvgm`, cropped to the ink |
 | `crates/embed` | The interface for other programs: picture from LaTeX, LaTeX from picture, editing sessions |
 | `crates/cli` | `miktexit-cli`, the same interface as a command |
 | `crates/app` | The window |
-| `installer` | The WiX definition of the Windows installer and the script that builds it |
+| `installer` | The Windows installer (WiX) and the Linux AppImage, with the scripts that build them |
 | `integration/deckcraft-host` | A stand-in host that puts equations into DeckCraft decks |
 | `lyx-prototype` | The earlier version: stock LyX with a miktexit configuration |
 | `docs/lyx-study` | Notes on how LyX's math editor behaves, used as the reference for polish |
@@ -129,7 +162,7 @@ The typesetting uses the `article` class and crops to the ink with `dvisvgm`. Th
 cargo test --workspace
 ```
 
-The tests that need MiKTeX are skipped by default:
+The tests that need TeX are skipped by default:
 
 ```powershell
 cargo test --workspace -- --include-ignored --nocapture

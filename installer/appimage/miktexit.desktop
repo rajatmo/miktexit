@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=miktexit
+GenericName=Equation Editor
+Comment=LaTeX equation editor
+Exec=miktexit
+Icon=miktexit
+Terminal=false
+Categories=Education;Science;Math;
+Keywords=LaTeX;TeX;equation;formula;math;

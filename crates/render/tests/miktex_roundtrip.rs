@@ -6,7 +6,7 @@
 //! `cargo test -p miktexit-render -- --ignored --nocapture`
 
 use miktexit_core::{parse_formula, write_formula};
-use miktexit_render::{miktex_version, render_many, Options};
+use miktexit_render::{tex_version, render_many, Options};
 
 fn has_own_delimiters(src: &str) -> bool {
     const HULLS: &[&str] = &["equation", "align", "align*", "gather", "multline"];
@@ -23,7 +23,7 @@ fn drawing(svg: &str) -> String {
 #[test]
 #[ignore = "needs MiKTeX"]
 fn corpus_renders_identically_after_round_trip() {
-    println!("{}", miktex_version().expect("MiKTeX"));
+    println!("{}", tex_version().expect("MiKTeX"));
     let corpus: Vec<&str> = include_str!("../../core/tests/corpus.tex")
         .lines()
         .map(str::trim)

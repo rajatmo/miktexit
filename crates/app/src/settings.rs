@@ -178,7 +178,7 @@ pub struct FileStore {
 
 impl FileStore {
     pub fn for_user(writable: bool) -> FileStore {
-        let path = std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("miktexit").join("settings.txt"));
+        let path = crate::paths::config_dir().map(|d| d.join("settings.txt"));
         FileStore { path, writable }
     }
 }

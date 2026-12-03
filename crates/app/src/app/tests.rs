@@ -43,7 +43,7 @@ fn ctrl() -> Modifiers {
 impl Harness {
     fn new(latex: &str) -> Harness {
         let ctx = egui::Context::default();
-        let font = MathFont::from_miktex();
+        let font = MathFont::from_tex();
         // Detached services keep test runs away from the user's
         // preferences, history and clipboard, and from MiKTeX's typesetter.
         let clipboard = MemoryClipboard::default();

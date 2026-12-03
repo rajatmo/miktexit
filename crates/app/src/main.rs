@@ -11,6 +11,7 @@ mod app;
 mod clipboard;
 mod history;
 mod keys;
+mod paths;
 mod preview;
 mod session;
 mod settings;
@@ -150,7 +151,7 @@ fn main() -> eframe::Result<()> {
         None => "miktexit".to_string(),
     };
 
-    let font = MathFont::from_miktex();
+    let font = MathFont::from_tex();
     if let Some(file) = &launch.write_icon {
         let written = font
             .as_ref()

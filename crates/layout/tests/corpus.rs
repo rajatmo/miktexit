@@ -37,7 +37,7 @@ fn all_rows(f: &Formula) -> Vec<(Path, usize)> {
 /// inside the formula's bounds.
 #[test]
 fn every_cursor_position_has_a_caret() {
-    let font = MathFont::from_miktex().expect("math font from MiKTeX");
+    let font = MathFont::from_tex().expect("math font from MiKTeX");
     let engine = Engine::new(&font, 20.0);
     for src in corpus() {
         let f = parse_formula(src).value;
@@ -68,7 +68,7 @@ fn every_cursor_position_has_a_caret() {
 /// Clicking exactly on a caret position selects that position again.
 #[test]
 fn hit_testing_finds_the_caret_it_was_given() {
-    let font = MathFont::from_miktex().expect("math font from MiKTeX");
+    let font = MathFont::from_tex().expect("math font from MiKTeX");
     let engine = Engine::new(&font, 20.0);
     let mut checked = 0;
     for src in corpus() {
@@ -98,7 +98,7 @@ fn hit_testing_finds_the_caret_it_was_given() {
 fn layout_size_is_close_to_tex() {
     use miktexit_render::{render_many, Options};
 
-    let font = MathFont::from_miktex().expect("math font from MiKTeX");
+    let font = MathFont::from_tex().expect("math font from MiKTeX");
     // 10pt text: one em is 10 TeX points, so layout units are points.
     let engine = Engine::new(&font, 10.0);
     let sources: Vec<&str> = corpus()

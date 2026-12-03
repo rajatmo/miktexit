@@ -109,15 +109,28 @@ pub fn document(formulas: &[String], opts: &Options) -> String {
     doc
 }
 
-/// Checks that `latex` on PATH belongs to MiKTeX and returns its banner.
-pub fn miktex_version() -> Result<String, RenderError> {
+/// The TeX distribution miktexit runs on here.
+#[cfg(windows)]
+pub const TEX: &str = "MiKTeX";
+#[cfg(not(windows))]
+pub const TEX: &str = "TeX Live (or MiKTeX)";
+
+#[cfg(windows)]
+const DVISVGM_HINT: &str = "It ships with MiKTeX.";
+#[cfg(not(windows))]
+const DVISVGM_HINT: &str = "It is part of TeX Live; on Debian and Ubuntu install the `dvisvgm` package.";
+
+/// Checks that `latex` on PATH belongs to a supported TeX distribution
+/// and returns its banner.
+pub fn tex_version() -> Result<String, RenderError> {
     let out = run(Command::new("latex").arg("--version"))
-        .map_err(|_| RenderError::Tool("`latex` was not found on PATH. miktexit needs MiKTeX.".into()))?;
+        .map_err(|_| RenderError::Tool(format!("`latex` was not found on PATH. miktexit needs {TEX}.")))?;
     let banner = String::from_utf8_lossy(&out.stdout).lines().next().unwrap_or("").to_string();
-    if banner.contains("MiKTeX") {
+    // On Windows only MiKTeX is supported; elsewhere TeX Live is as good.
+    if banner.contains("MiKTeX") || (!cfg!(windows) && banner.contains("TeX Live")) {
         Ok(banner)
     } else {
-        Err(RenderError::Tool(format!("`latex` on PATH is not MiKTeX's (found: {banner})")))
+        Err(RenderError::Tool(format!("`latex` on PATH is not from {TEX} (found: {banner})")))
     }
 }
 
@@ -141,7 +154,7 @@ pub fn render_many(formulas: &[String], opts: &Options) -> Result<Vec<Option<Ren
     }
     latex.arg("eq.tex");
     let out = run(&mut latex)
-        .map_err(|_| RenderError::Tool("`latex` was not found on PATH. miktexit needs MiKTeX.".into()))?;
+        .map_err(|_| RenderError::Tool(format!("`latex` was not found on PATH. miktexit needs {TEX}.")))?;
 
     let log = fs::read_to_string(dir.path.join("eq.log"))
         .unwrap_or_else(|_| String::from_utf8_lossy(&out.stdout).into_owned());
@@ -160,7 +173,7 @@ pub fn render_many(formulas: &[String], opts: &Options) -> Result<Vec<Option<Ren
         "eq.dvi",
     ]);
     let out = run(&mut dvisvgm)
-        .map_err(|_| RenderError::Tool("`dvisvgm` was not found on PATH (it ships with MiKTeX).".into()))?;
+        .map_err(|_| RenderError::Tool(format!("`dvisvgm` was not found on PATH. {DVISVGM_HINT}")))?;
     if !out.status.success() {
         return Err(RenderError::Convert(String::from_utf8_lossy(&out.stderr).into_owned()));
     }

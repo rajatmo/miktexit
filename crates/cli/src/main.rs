@@ -6,7 +6,7 @@ use std::io::Read;
 use std::process::ExitCode;
 
 const USAGE: &str = "\
-miktexit-cli: typeset LaTeX equations with MiKTeX
+miktexit-cli: typeset LaTeX equations with MiKTeX or TeX Live
 
   miktexit-cli render (LATEX | --file FILE | -) --out FILE [options]
       --format NAME    pdf svg png jpg tiff bmp eps dvi tex (default: from --out)
