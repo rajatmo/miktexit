@@ -31,6 +31,7 @@ use std::time::Instant;
 /// ```text
 /// miktexit [LATEX]
 /// miktexit --edit FILE [--size PT]     edit a picture for another program
+/// miktexit --preamble FILE ...         use this preamble, in this window only
 /// ```
 ///
 /// `--keys SCRIPT`, `--finish` (press Done as soon as the equation is
@@ -41,6 +42,7 @@ struct Launch {
     initial: String,
     edit: Option<PathBuf>,
     size: Option<f32>,
+    preamble: Option<PathBuf>,
     keys: Option<String>,
     finish: bool,
     screenshot: Option<String>,
@@ -55,6 +57,7 @@ impl Launch {
             match a.as_str() {
                 "--edit" => launch.edit = args.next().map(PathBuf::from),
                 "--size" => launch.size = args.next().and_then(|v| v.parse().ok()),
+                "--preamble" => launch.preamble = args.next().map(PathBuf::from),
                 "--keys" => launch.keys = args.next(),
                 "--finish" => launch.finish = true,
                 "--screenshot" => launch.screenshot = args.next(),
@@ -81,6 +84,12 @@ impl Launch {
         if let Some(pt) = self.size {
             app.settings.export_pt = pt.clamp(6.0, 144.0);
         }
+        if let Some(file) = &self.preamble {
+            match std::fs::read_to_string(file) {
+                Ok(text) => app.borrow_preamble(&text),
+                Err(e) => eprintln!("miktexit: {}: {e}", file.display()),
+            }
+        }
         if let Some(k) = &self.keys {
             app.editor.apply_keys(k);
         }
@@ -94,6 +103,7 @@ impl Launch {
                     app.prefix_at = Instant::now() - std::time::Duration::from_secs(5);
                 }
                 "shortcuts" => app.show_shortcuts = true,
+                "preamble" => app.show_preamble = true,
                 "symbols" => s.symbols = true,
                 "history" => s.history = true,
                 "preview" => s.preview = true,

@@ -5,7 +5,7 @@
 //! file. The host learns the outcome from the exit status (see
 //! `miktexit_embed::app`).
 
-use miktexit_embed::{source, Format, Rendered};
+use miktexit_embed::{preamble, source, Format, Rendered};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -16,6 +16,8 @@ pub struct Session {
     /// Set once the file has been written; shared with `main`, which turns
     /// it into the exit status.
     saved: Arc<AtomicBool>,
+    /// The preamble stored in the picture, if it has one.
+    preamble: Option<String>,
 }
 
 impl Session {
@@ -27,8 +29,14 @@ impl Session {
             .and_then(|e| e.to_str())
             .and_then(Format::from_extension)
             .ok_or_else(|| format!("{}: the extension does not name a format miktexit writes", file.display()))?;
-        let latex = std::fs::read(file).ok().and_then(|bytes| source(&bytes)).unwrap_or_default();
-        Ok((Session { file: file.to_path_buf(), format, saved }, latex))
+        let bytes = std::fs::read(file).unwrap_or_default();
+        let latex = source(&bytes).unwrap_or_default();
+        Ok((Session { file: file.to_path_buf(), format, saved, preamble: preamble(&bytes) }, latex))
+    }
+
+    /// The preamble the picture was typeset with, if it carries one.
+    pub fn preamble(&self) -> Option<&str> {
+        self.preamble.as_deref()
     }
 
     pub fn file_name(&self) -> String {
@@ -55,6 +63,7 @@ mod tests {
             dvi: Vec::new(),
             tex: String::new(),
             formula: formula.into(),
+            preamble: String::new(),
         }
     }
 

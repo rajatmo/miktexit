@@ -7,6 +7,8 @@
 
 use crate::font::{map_char, MathFont, Stretched, Variant};
 use miktexit_core::commands::{self, Kind};
+use miktexit_core::macros::{param_number, Macro, Macros, Param};
+use std::cell::RefCell;
 use miktexit_core::model::{Formula, Grid, Hull, Node, Path, Row, Step};
 use miktexit_core::symbols::{self, Class, Limits};
 
@@ -241,11 +243,46 @@ pub struct Engine<'a> {
     font: &'a MathFont,
     /// Size of one em in pixels at text style.
     em: f32,
+    /// The user's macros, drawn as what they expand to.
+    macros: Option<&'a Macros>,
+    /// The arguments of the macros being expanded, innermost last.
+    frames: RefCell<Vec<Vec<Slot>>>,
+}
+
+/// One argument of a macro that is being expanded.
+struct Slot {
+    row: Row,
+    /// Where the argument is in the formula; [`inert`] if it is not there
+    /// (the default of an optional argument that was left out).
+    path: Path,
+    /// Already drawn once. Only the first place a parameter appears is
+    /// editable; further ones are copies.
+    used: bool,
+}
+
+/// How deep macros may expand into each other before one is given up on
+/// as defined in terms of itself.
+const MAX_EXPANSION: usize = 24;
+
+/// Path given to rows that are drawn but are not part of the formula, so
+/// the cursor can never go there.
+fn inert() -> Path {
+    vec![Step { node: usize::MAX, cell: 0 }]
+}
+
+fn is_inert(path: &[Step]) -> bool {
+    path.first().is_some_and(|s| s.node == usize::MAX)
 }
 
 impl<'a> Engine<'a> {
     pub fn new(font: &'a MathFont, em: f32) -> Self {
-        Engine { font, em }
+        Engine { font, em, macros: None, frames: RefCell::new(Vec::new()) }
+    }
+
+    /// Draws the user's macros expanded instead of as unknown commands.
+    pub fn with_macros(mut self, macros: &'a Macros) -> Self {
+        self.macros = Some(macros);
+        self
     }
 
     pub fn layout(&self, f: &Formula) -> Layout {
@@ -425,6 +462,65 @@ impl<'a> Engine<'a> {
     }
 
     // ---- rows -------------------------------------------------------------
+
+    // ---- the user's macros -------------------------------------------------
+
+    /// Lays out what a macro expands to. Its arguments keep their place in
+    /// the formula, so the cursor can go into them where the body shows
+    /// them. `None` if the macro is defined in terms of itself.
+    fn expand(&self, m: &Macro, opt: Option<&Row>, args: &[Row], path: &Path, i: usize, ctx: Ctx) -> Option<Bx> {
+        if self.frames.borrow().len() >= MAX_EXPANSION {
+            return None;
+        }
+        let first = usize::from(opt.is_some());
+        let missing = |row: Row| Slot { row, path: inert(), used: true };
+        let mut slots = Vec::new();
+        while let Some(param) = m.param(slots.len() + 1) {
+            slots.push(match param {
+                Param::Optional => match opt {
+                    Some(r) => Slot { row: r.clone(), path: Self::child(path, i, 0), used: false },
+                    None => missing(m.default.clone().unwrap_or_default()),
+                },
+                Param::Arg(k) => match args.get(k) {
+                    Some(r) => Slot { row: r.clone(), path: Self::child(path, i, first + k), used: false },
+                    None => missing(Row::new()),
+                },
+            });
+        }
+        self.frames.borrow_mut().push(slots);
+        let mut bx = self.row(&m.body, &inert(), ctx, false);
+        let slots = self.frames.borrow_mut().pop().expect("pushed above");
+        // An argument the body does not show is drawn after it, dimmed, so
+        // that the cursor still has somewhere to be.
+        for slot in slots.iter().filter(|s| !s.used) {
+            let extra = self.row(&slot.row, &slot.path, ctx, false).dim();
+            let (x, w) = (bx.w, extra.w);
+            bx.h = bx.h.max(extra.h);
+            bx.d = bx.d.max(extra.d);
+            bx.place(extra, x, 0.0);
+            bx.w += w;
+            bx.single_glyph = false;
+        }
+        bx.rows.retain(|r| !is_inert(&r.path));
+        if bx.class.is_none() {
+            bx.class = Some(Class::Ord);
+        }
+        Some(bx)
+    }
+
+    /// Lays out parameter `#number` of the macro being expanded.
+    fn parameter(&self, number: usize, ctx: Ctx) -> Option<Bx> {
+        // The argument was written outside the macro, so while it is laid
+        // out the macro's own parameters are out of reach.
+        let mut frame = self.frames.borrow_mut().pop()?;
+        let bx = frame.get_mut(number - 1).map(|slot| {
+            let path = if slot.used { inert() } else { slot.path.clone() };
+            slot.used = true;
+            self.row(&slot.row, &path, ctx, false)
+        });
+        self.frames.borrow_mut().push(frame);
+        bx
+    }
 
     fn child(path: &Path, node: usize, cell: usize) -> Path {
         let mut p = path.clone();
@@ -679,6 +775,10 @@ impl<'a> Engine<'a> {
             }
             Node::Raw(s) => match s.as_str() {
                 "~" => self.kern(self.size(ctx.style) * 0.333),
+                p if param_number(p).is_some_and(|_| !self.frames.borrow().is_empty()) => {
+                    let n = param_number(p).expect("checked");
+                    self.parameter(n, ctx).unwrap_or_else(Bx::empty)
+                }
                 m if m.starts_with("\\middle") => match delimiter_char(&m["\\middle".len()..]) {
                     // A middle delimiter adds no space of its own.
                     Some(ch) => self.char_glyph(ch, ctx.style, Ink::Normal),
@@ -707,6 +807,9 @@ impl<'a> Engine<'a> {
     }
 
     fn symbol(&self, name: &str, ctx: Ctx) -> Bx {
+        if let Some(bx) = self.macros.and_then(|m| m.get(name)).and_then(|m| self.expand(m, None, &[], &inert(), 0, ctx)) {
+            return bx;
+        }
         let em = self.size(ctx.style);
         let mu = em / 18.0;
         // Explicit spaces take no part in atom spacing.
@@ -795,6 +898,9 @@ impl<'a> Engine<'a> {
     }
 
     fn command(&self, name: &str, opt: Option<&Row>, args: &[Row], path: &Path, i: usize, ctx: Ctx) -> Bx {
+        if let Some(bx) = self.macros.and_then(|m| m.get(name)).and_then(|m| self.expand(m, opt, args, path, i, ctx)) {
+            return bx;
+        }
         let Some(cmd) = commands::lookup(name) else {
             return self.text(&format!("\\{name}"), ctx.style, Variant::Roman, Ink::Unknown);
         };

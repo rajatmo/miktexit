@@ -1,7 +1,7 @@
 //! miktexit-cli: equations from the command line, for scripts and for
 //! programs that would rather start a process than link a library.
 
-use miktexit_embed::{check, picture, source, Error, Format, MikTex, PictureOptions, Style};
+use miktexit_embed::{check, picture, preamble, source, Error, Format, MikTex, PictureOptions, Style};
 use std::io::Read;
 use std::process::ExitCode;
 
@@ -13,10 +13,12 @@ miktexit-cli: typeset LaTeX equations with MiKTeX
       --size PT        font size of the result (default 10)
       --dpi N          resolution of image formats (default 300)
       --inline         set a formula without delimiters as $...$, not \\[...\\]
+      --preamble FILE  LaTeX to put in the preamble: macros and packages
       --json           describe the result as JSON instead of 'WIDTH HEIGHT'
       Prints the size at which to place the picture, in points.
 
   miktexit-cli source FILE     print the LaTeX stored in a picture
+  miktexit-cli preamble FILE   print the preamble stored with it, if any
   miktexit-cli check (LATEX | --file FILE | -)
                                list what the editor does not understand
   miktexit-cli formats         list formats; '*' marks those that keep the LaTeX
@@ -95,6 +97,10 @@ fn render(mut args: Args) -> Result<(), Failure> {
             "--dpi" => options.dpi = args.number("--dpi")?,
             "--inline" => options.style = Style::Inline,
             "--display" => options.style = Style::Display,
+            "--preamble" => {
+                let path = args.value("--preamble")?;
+                options.tex.preamble = std::fs::read_to_string(&path).map_err(|e| file_error("read", &path, e))?;
+            }
             "--json" => json = true,
             _ if literal.is_none() => literal = Some(arg),
             _ => return Err(usage(format!("unexpected argument '{arg}'"))),
@@ -139,6 +145,13 @@ fn run() -> Result<(), Failure> {
             let bytes = std::fs::read(&path).map_err(|e| file_error("read", &path, e))?;
             let latex = source(&bytes).ok_or_else(|| Failure(4, format!("{path} carries no LaTeX")))?;
             println!("{latex}");
+            Ok(())
+        }
+        "preamble" => {
+            let path = args.value("preamble")?;
+            let bytes = std::fs::read(&path).map_err(|e| file_error("read", &path, e))?;
+            let text = preamble(&bytes).ok_or_else(|| Failure(4, format!("{path} carries no preamble")))?;
+            println!("{text}");
             Ok(())
         }
         "check" => {

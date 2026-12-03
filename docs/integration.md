@@ -15,6 +15,7 @@ In every case MiKTeX must be on PATH on the user's machine.
 - A picture cropped to the equation, in PDF, SVG, PNG, JPEG, TIFF, BMP or EPS.
 - Its size in points, so it can be placed without decoding it.
 - The LaTeX stored inside SVG, PNG and JPEG pictures. Any copy of the picture can be opened again as an equation; the host does not have to keep the source anywhere.
+- The preamble the equation was typeset with (the user's macros and packages), stored in the same place when there is one. An editing session on the picture uses it, so a picture made on one machine can be edited on another where those macros are not set up.
 
 ## Command line
 
@@ -32,7 +33,7 @@ prints
 miktexit-cli source eq.png
 ```
 
-prints `\[E=mc^2\]`. Exit status: 0 done, 1 bad usage or file error, 2 LaTeX error (the log lines are on standard error), 4 nothing found. `miktexit-cli help` lists the rest.
+prints `\[E=mc^2\]`. `--preamble FILE` on `render` typesets with a preamble of the host's choosing, and `miktexit-cli preamble eq.png` prints the one stored in a picture. Exit status: 0 done, 1 bad usage or file error, 2 LaTeX error (the log lines are on standard error), 4 nothing found. `miktexit-cli help` lists the rest.
 
 ## Editing session
 
@@ -48,7 +49,7 @@ The window opens on the equation stored in `eq.png` (empty if the file is new or
 | 3 | The user closed the window; the file is untouched |
 | 1 | The file's extension is not a format miktexit writes |
 
-`--size` overrides the user's export size for this session only and leaves their preferences alone.
+`--size` overrides the user's export size for this session only and leaves their preferences alone. The preamble is chosen in this order, also for this session only: `--preamble FILE` if given, else the one stored in the picture, else the user's own.
 
 ## Library
 

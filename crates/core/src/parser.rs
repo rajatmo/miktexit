@@ -5,6 +5,7 @@
 //! round trip through the editor. Problems are collected as warnings.
 
 use crate::commands;
+use crate::macros::{param_number, Macros};
 use crate::model::{Formula, Grid, Hull, Node, Row};
 
 /// Result of parsing: the tree plus anything worth telling the user.
@@ -19,8 +20,16 @@ pub struct Parsed<T> {
 /// Accepts `$...$`, `$$...$$`, `\(...\)`, `\[...\]` and the display
 /// environments (`equation`, `align`, ...). Bare math is treated as display.
 pub fn parse_formula(src: &str) -> Parsed<Formula> {
+    parse_formula_with(src, &NO_MACROS)
+}
+
+static NO_MACROS: Macros = Macros::none();
+
+/// Like [`parse_formula`], knowing the user's macros: one that takes
+/// arguments becomes a structure with a cell for each.
+pub fn parse_formula_with(src: &str, macros: &Macros) -> Parsed<Formula> {
     let s = src.trim();
-    let mut p = Parser::new("");
+    let mut p = Parser::new("", macros);
     let (hull, arg, inner): (Hull, Option<String>, &str) = if let Some(i) = strip(s, "$$", "$$") {
         (Hull::Display, None, i)
     } else if let Some(i) = strip(s, "\\[", "\\]") {
@@ -51,7 +60,23 @@ pub fn parse_formula(src: &str) -> Parsed<Formula> {
 
 /// Parses a fragment of math (no outer delimiters) into a row.
 pub fn parse_row(src: &str) -> Parsed<Row> {
-    let mut p = Parser::new(src);
+    parse_row_with(src, &NO_MACROS)
+}
+
+/// Like [`parse_row`], knowing the user's macros.
+pub fn parse_row_with(src: &str, macros: &Macros) -> Parsed<Row> {
+    parse_fragment(Parser::new(src, macros))
+}
+
+/// Parses what a macro expands to. A parameter `#n` becomes a
+/// [`Node::Raw`] of its own.
+pub(crate) fn parse_macro_body(src: &str, macros: &Macros) -> Row {
+    let mut p = Parser::new(src, macros);
+    p.params = true;
+    parse_fragment(p).value
+}
+
+fn parse_fragment(mut p: Parser) -> Parsed<Row> {
     let mut row = p.parse_row(Stop::Eof);
     // A stray closing brace or `\right` stops the row early; keep the rest.
     while !p.eof() {
@@ -108,15 +133,18 @@ enum Stop {
     Cell,
 }
 
-struct Parser {
+struct Parser<'m> {
     src: Vec<char>,
     pos: usize,
     warnings: Vec<String>,
+    macros: &'m Macros,
+    /// Reading a macro's body, where `#1` is a parameter.
+    params: bool,
 }
 
-impl Parser {
-    fn new(src: &str) -> Self {
-        Parser { src: src.chars().collect(), pos: 0, warnings: Vec::new() }
+impl<'m> Parser<'m> {
+    fn new(src: &str, macros: &'m Macros) -> Self {
+        Parser { src: src.chars().collect(), pos: 0, warnings: Vec::new(), macros, params: false }
     }
 
     fn warn(&mut self, msg: String) {
@@ -332,6 +360,11 @@ impl Parser {
                     self.pos += 1;
                     row.push(Node::Raw("~".into()));
                 }
+                '#' if self.params && self.param_ahead().is_some() => {
+                    let text = self.param_ahead().expect("checked");
+                    self.pos += 2;
+                    row.push(Node::Raw(text));
+                }
                 '$' | '#' => {
                     self.pos += 1;
                     self.warn(format!("unexpected `{c}`"));
@@ -344,6 +377,12 @@ impl Parser {
                 }
             }
         }
+    }
+
+    /// `#n` at the current position.
+    fn param_ahead(&self) -> Option<String> {
+        let text: String = self.src.get(self.pos..self.pos + 2)?.iter().collect();
+        param_number(&text).map(|_| text)
     }
 
     fn expect(&mut self, c: char) {
@@ -472,7 +511,17 @@ impl Parser {
                 }
             }
             _ => {
-                if let Some(cmd) = commands::lookup(&name) {
+                if let Some(m) = self.macros.get(&name) {
+                    // The user's definition wins over a built-in one.
+                    if m.takes_arguments() {
+                        let (wants_opt, count) = (m.default.is_some(), m.args);
+                        let opt = if wants_opt { self.parse_optional() } else { None };
+                        let args = (0..count).map(|_| self.parse_arg()).collect();
+                        row.push(Node::Cmd { name, opt, args });
+                    } else {
+                        row.push(Node::Sym(name));
+                    }
+                } else if let Some(cmd) = commands::lookup(&name) {
                     let opt = if cmd.opt { self.parse_optional() } else { None };
                     let args = (0..cmd.args).map(|_| self.parse_arg()).collect();
                     row.push(Node::Cmd { name, opt, args });

@@ -9,8 +9,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 /// A typesetter that answers at once with a small drawing, or with an
 /// error for `\\broken`.
-fn stand_in(formula: &str, _: &miktexit_render::Options) -> Result<miktexit_render::Rendered, miktexit_render::RenderError> {
+fn stand_in(formula: &str, options: &miktexit_render::Options) -> Result<miktexit_render::Rendered, miktexit_render::RenderError> {
     if formula.contains("\\broken") {
+        return Err(miktexit_render::RenderError::Latex("! Undefined control sequence.".into()));
+    }
+    // `\norm` exists only when the preamble defines it.
+    if formula.contains("\\norm") && !options.preamble.contains("\\norm") {
         return Err(miktexit_render::RenderError::Latex("! Undefined control sequence.".into()));
     }
     Ok(miktexit_render::Rendered {
@@ -18,6 +22,7 @@ fn stand_in(formula: &str, _: &miktexit_render::Options) -> Result<miktexit_rend
         dvi: Vec::new(),
         tex: String::new(),
         formula: formula.into(),
+        preamble: options.preamble.clone(),
     })
 }
 
@@ -406,6 +411,76 @@ fn preferences_reach_the_store_and_come_back() {
     let stored = h.app.store.load().expect("saved");
     let read = Settings::parse(&stored);
     assert!(read.symbols && !read.history && read.zoom == 48.0, "{stored}");
+}
+
+const NORM: &str = "\\newcommand{\\norm}[1]{\\left\\lVert #1\\right\\rVert}";
+
+#[test]
+fn an_applied_preamble_is_used_by_latex_the_editor_and_the_preferences() {
+    let mut h = Harness::new("");
+    h.text("\\norm x");
+    h.settle();
+    // Not defined yet: LaTeX refuses it and the editor sees a bare name.
+    assert!(matches!(h.app.preview.state(), PreviewState::Failed(_)));
+    assert_eq!(h.app.editor.formula().body().len(), 2);
+
+    h.app.show_preamble = true;
+    h.app.preamble_draft = format!("{NORM}\n");
+    h.frame(Vec::new(), NONE);
+    h.app.apply_preamble();
+    h.settle();
+    assert!(h.app.status.contains("1 macro"), "{}", h.app.status);
+    // The formula on screen became a structure and is typeset again.
+    assert_eq!(h.latex(), "\\norm{x}");
+    assert_eq!(h.app.preview.current().expect("typeset").preamble, NORM);
+    // The source box follows.
+    assert_eq!(h.app.source.trim(), "\\norm{x}");
+    // It is remembered.
+    assert_eq!(Settings::parse(&h.app.store.load().expect("saved")).preamble, NORM);
+
+    // Typing the macro now gives its argument a cell.
+    h.app.new_formula();
+    h.frame(Vec::new(), NONE);
+    h.text("\\norm y");
+    h.key(Key::ArrowRight, NONE);
+    h.text("+1");
+    assert_eq!(h.latex(), "\\norm{y}+1");
+    // It is drawn as its expansion, not as an unknown command.
+    let canvas = h.app.canvas.as_ref().expect("canvas");
+    assert!(canvas.layout.rows.iter().any(|r| r.path == cell(0, 0)));
+}
+
+#[test]
+fn a_picture_brings_its_preamble_to_a_session() {
+    let dir = std::env::temp_dir().join(format!("miktexit-app-preamble-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("dir");
+    let file = dir.join("eq.png");
+    let saved = Arc::new(AtomicBool::new(false));
+    let (session, _) = Session::open(&file, saved.clone()).expect("open");
+
+    // Made where the preamble is set up.
+    let mut h = Harness::new("");
+    h.app.preamble_draft = NORM.to_string();
+    h.app.apply_preamble();
+    h.app.session = Some(session);
+    h.text("\\norm x");
+    let ctx = h.ctx.clone();
+    h.app.finish_session(&ctx);
+    h.settle();
+    assert!(saved.load(Ordering::SeqCst), "{}", h.app.status);
+
+    // Opened where it is not: the picture's preamble is used, for this
+    // window only.
+    let (session, latex) = Session::open(&file, Arc::default()).expect("reopen");
+    assert_eq!(session.preamble(), Some(NORM));
+    let mut h = Harness::new(&latex);
+    h.app = h.app.with_session(session);
+    h.settle();
+    assert_eq!(h.latex(), "\\norm{x}");
+    assert_eq!(h.app.editor.formula().body().len(), 1);
+    assert!(h.app.preview.current().is_some());
+    assert!(h.app.preamble_borrowed && h.app.settings.preamble.is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

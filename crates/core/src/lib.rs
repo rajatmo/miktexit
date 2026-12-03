@@ -5,11 +5,13 @@
 
 pub mod commands;
 pub mod editor;
+pub mod macros;
 pub mod model;
 pub mod parser;
 pub mod symbols;
 pub mod writer;
 
 pub use model::{Formula, Grid, Hull, Node, Path, Row, Step};
-pub use parser::{parse_formula, parse_row, Parsed};
+pub use macros::{Macro, Macros};
+pub use parser::{parse_formula, parse_formula_with, parse_row, parse_row_with, Parsed};
 pub use writer::{write_body, write_formula, write_row};

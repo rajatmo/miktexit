@@ -89,6 +89,11 @@ impl App {
                 ui.add_enabled_ui(self.editor.in_grid(), |ui| {
                     ui.menu_button("Rows and columns", |ui| self.grid_menu(ui));
                 });
+                ui.separator();
+                if ui.button("Preamble and macros…").clicked() {
+                    self.show_preamble = true;
+                    ui.close_menu();
+                }
             });
             ui.menu_button("View", |ui| {
                 ui.checkbox(&mut self.settings.symbols, "Symbols");

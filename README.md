@@ -64,6 +64,21 @@ The keys follow LyX's math editor. F1 in the app lists all of them.
 
 After Alt+M the app shows what each following key does. Backspace on a whole structure selects it first and deletes it on the second press. Editing the LaTeX pane updates the editor, and the other way round. LaTeX the editor does not understand is kept as it is and shown in red.
 
+## Preamble and macros
+
+**Formula › Preamble and macros** holds LaTeX that goes before the document starts: your own macros and extra packages. It is used for every equation and remembered.
+
+```latex
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\norm}[1]{\left\lVert #1\right\rVert}
+\DeclareMathOperator*{\argmax}{arg\,max}
+```
+
+- The editor reads the definitions. A macro with arguments becomes a structure with a cell for each (`\norm` then Space puts the cursor inside the bars), it is drawn as what it expands to, and it is offered when completing a command name.
+- Understood: `\newcommand`, `\renewcommand`, `\providecommand`, `\def` with plain `#1#2` parameters, `\DeclareMathOperator` and `\DeclarePairedDelimiter`. Everything else is passed to LaTeX untouched.
+- Exported SVG, PNG and JPEG pictures carry the preamble along with the equation.
+- `miktexit --preamble FILE` uses a preamble for that window only.
+
 ## Copy and save
 
 | | Default | Shortcut | Other formats |
@@ -113,7 +128,8 @@ The window can be driven for testing: `--keys "<script>"` types into the editor 
 
 ## Not done yet
 
-- User-defined macros, colour, preamble editing, vertical lines in arrays
+- Colour, vertical lines in arrays
+- Macros with delimited parameters (`\def\x(#1){…}`), `\let`, and new environments; commands that come from a package in the preamble are typeset correctly but shown in red in the editor
 - Drag-out, EMF export, LaTeX inside PDF output, opening a picture by dropping it on the window
 - C interface for programs not written in Rust; plug-ins for particular office suites
 - Installer

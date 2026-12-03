@@ -46,6 +46,20 @@ Beside it: `settings.rs` (preferences as data, with a text form), `history.rs`, 
 
 **Dependencies point at abstractions.** `App::new` receives a `Services` value holding the typesetter, clipboard, history and settings store. Three ready-made sets exist: `Services::system()` for normal use, `Services::look_only()` for scripted runs that must not change the user's files, and `Services::detached(..)` for tests. Because of this the window tests no longer start MiKTeX for every keystroke, never touch the real clipboard or preferences, and can check that Ctrl+Shift+C really copies.
 
+## The preamble
+
+One piece of text, three users, each taking only what it needs:
+
+| User | What it takes |
+| --- | --- |
+| `core::macros::Macros::parse` | The macro definitions: name, number of arguments, body. Nothing else in the preamble is looked at. |
+| `core` parser and editor | `Macros`, to turn `\norm{x}` into a structure and to complete names |
+| `layout::Engine::with_macros` | `Macros`, to draw a macro as its body. The arguments keep their place in the formula, so the cursor goes into them where the body shows them; rows that exist only in the expansion are not offered to the cursor. |
+| `render::Options::preamble` | The whole text, handed to LaTeX |
+| `render::source` | The whole text, stored in the picture in front of the formula |
+
+`core` still has no dependencies and does no I/O: it is given the text.
+
 ## Known debts
 
 - `core/src/editor.rs` (about 1,450 lines) still mixes cursor movement, selection, structural edits and the key-script runner. It is the next thing to split.

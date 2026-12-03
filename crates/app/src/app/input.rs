@@ -131,7 +131,7 @@ impl App {
     /// Tab completes a command being typed; otherwise it moves between cells.
     pub(super) fn tab(&mut self, back: bool) {
         if let Some(name) = self.editor.pending_command().map(str::to_string) {
-            let candidates = Editor::completions(&name, 50);
+            let candidates = self.editor.complete(&name, 50);
             if let Some(first) = candidates.first() {
                 // Extend to the longest prefix all candidates share, or take
                 // the best match if that adds nothing.

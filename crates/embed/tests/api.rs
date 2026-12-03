@@ -6,7 +6,7 @@ use miktexit_embed::{
 };
 
 /// Answers every formula with the same 40 x 12 pt drawing.
-fn fake(latex: &str, _: &TexOptions) -> Result<Rendered, Error> {
+fn fake(latex: &str, options: &TexOptions) -> Result<Rendered, Error> {
     if latex.contains("\\broken") {
         return Err(Error::Latex("! Undefined control sequence.".into()));
     }
@@ -17,6 +17,7 @@ fn fake(latex: &str, _: &TexOptions) -> Result<Rendered, Error> {
         dvi: Vec::new(),
         tex: String::new(),
         formula: latex.into(),
+        preamble: options.preamble.clone(),
     })
 }
 

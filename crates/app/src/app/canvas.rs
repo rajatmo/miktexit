@@ -12,7 +12,7 @@ impl App {
         const MARGIN: f32 = 8.0;
 
         if self.canvas.as_ref().is_none_or(|c| c.key != key) {
-            let layout = Engine::new(font, em).layout(self.editor.formula());
+            let layout = Engine::new(font, em).with_macros(&self.macros).layout(self.editor.formula());
             let palette = if dark { Palette::DARK } else { Palette::LIGHT };
             let (pixmap, ox, oy) = raster::render(&layout, font, MARGIN * ppp, &palette, None);
             let image = egui::ColorImage::from_rgba_premultiplied(
@@ -258,7 +258,7 @@ impl App {
     /// Shows the command being typed after a backslash, with completions.
     pub(super) fn command_popup(&mut self, ui: &mut egui::Ui, at: Pos2) {
         let Some(name) = self.editor.pending_command().map(str::to_string) else { return };
-        let candidates = if name.is_empty() { Vec::new() } else { Editor::completions(&name, 8) };
+        let candidates = if name.is_empty() { Vec::new() } else { self.editor.complete(&name, 8) };
         egui::Area::new(egui::Id::new("command-popup"))
             .fixed_pos(at + Vec2::new(0.0, 6.0))
             .order(egui::Order::Foreground)

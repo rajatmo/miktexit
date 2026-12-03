@@ -142,7 +142,7 @@ pub fn rgba(pixmap: &tiny_skia::Pixmap, on_white: bool) -> Vec<u8> {
 /// [`crate::source`]), so the picture can be opened again as an equation.
 pub fn export(rendered: &Rendered, format: Format, scale: f32) -> Result<Vec<u8>, RenderError> {
     let bytes = export_plain(rendered, format, scale)?;
-    Ok(if rendered.formula.is_empty() { bytes } else { crate::source::embed(bytes, format, &rendered.formula) })
+    Ok(if rendered.formula.is_empty() { bytes } else { crate::source::embed_with_preamble(bytes, format, &rendered.formula, &rendered.preamble) })
 }
 
 fn export_plain(rendered: &Rendered, format: Format, scale: f32) -> Result<Vec<u8>, RenderError> {
@@ -286,6 +286,7 @@ impl Rendered {
             dvi: self.dvi.clone(),
             tex: self.tex.clone(),
             formula: self.formula.clone(),
+            preamble: self.preamble.clone(),
         }
     }
 

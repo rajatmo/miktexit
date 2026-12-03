@@ -340,3 +340,67 @@ fn selection_between_two_places_in_the_tree() {
     ed.move_end(false);
     assert_eq!((ed.cursor().path.len(), ed.cursor().pos), (1, 3));
 }
+
+// ---- the user's macros ------------------------------------------------------
+
+fn with_macros(preamble: &str) -> Editor {
+    let mut ed = Editor::default();
+    ed.set_macros(std::sync::Arc::new(miktexit_core::Macros::parse(preamble)));
+    ed
+}
+
+fn typed_with(preamble: &str, script: &str) -> String {
+    let mut ed = with_macros(preamble);
+    run(&mut ed, script);
+    ed.commit_command();
+    write_row(ed.formula().body())
+}
+
+const PREAMBLE: &str = r"\newcommand{\R}{\mathbb{R}}
+\newcommand{\norm}[1]{\left\lVert #1\right\rVert}
+\newcommand{\pair}[2]{(#1,#2)}
+\newcommand{\pow}[2][2]{#2^{#1}}";
+
+#[test]
+fn a_macro_with_arguments_is_a_structure() {
+    // The cursor goes into the first argument; Tab moves to the next.
+    assert_eq!(typed_with(PREAMBLE, r"\norm x<R>+1"), r"\norm{x}+1");
+    assert_eq!(typed_with(PREAMBLE, r"\pair a<TAB>b<R>c"), r"\pair{a}{b}c");
+    // A brace after the name opens the argument, it does not add a group.
+    assert_eq!(typed_with(PREAMBLE, r"\norm{x<R>y"), r"\norm{x}y");
+    // A macro without arguments is a symbol.
+    assert_eq!(typed_with(PREAMBLE, r"x\in \R y"), r"x\in\R y");
+    // The optional argument is left out when typing.
+    assert_eq!(typed_with(PREAMBLE, r"\pow x<R>y"), r"\pow{x}y");
+}
+
+#[test]
+fn a_selection_becomes_a_macros_argument() {
+    let mut ed = with_macros(PREAMBLE);
+    ed.set_latex("ab");
+    run(&mut ed, r"<SL><SL>\norm ");
+    assert_eq!(write_row(ed.formula().body()), r"\norm{ab}");
+}
+
+#[test]
+fn macros_are_read_from_latex_and_offered_for_completion() {
+    let mut ed = with_macros(PREAMBLE);
+    ed.set_latex(r"\pow[3]{x}+\pair{a}{b}");
+    assert_eq!(write_row(ed.formula().body()), r"\pow[3]{x}+\pair{a}{b}");
+    assert_eq!(ed.formula().body()[0].cell_count(), 2);
+    assert_eq!(ed.complete("no", 2), ["norm", "notin"]);
+    assert_eq!(ed.complete("pa", 2), ["pair", "partial"]);
+}
+
+#[test]
+fn changing_the_macros_rereads_the_formula() {
+    let mut ed = Editor::default();
+    ed.set_latex(r"\norm{x}");
+    // Unknown: a name followed by a group.
+    assert_eq!(ed.formula().body().len(), 2);
+    ed.set_macros(std::sync::Arc::new(miktexit_core::Macros::parse(PREAMBLE)));
+    assert_eq!(ed.formula().body().len(), 1);
+    ed.set_macros(std::sync::Arc::new(miktexit_core::Macros::none()));
+    assert_eq!(ed.formula().body().len(), 2);
+    assert_eq!(write_row(ed.formula().body()), r"\norm{x}");
+}

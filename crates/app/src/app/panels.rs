@@ -124,7 +124,9 @@ impl App {
             self.thumbs.clear();
         }
         let ppp = ctx.pixels_per_point();
-        let layout = Engine::new(font, (15.0 * ppp).round()).layout(&parse_formula(latex).value);
+        let layout = Engine::new(font, (15.0 * ppp).round())
+            .with_macros(&self.macros)
+            .layout(&parse_formula_with(latex, &self.macros).value);
         let palette = if dark { Palette::DARK } else { Palette::LIGHT };
         let (pixmap, _, _) = raster::render(&layout, font, 2.0, &palette, None);
         let image =

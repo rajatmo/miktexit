@@ -49,6 +49,8 @@ pub struct Settings {
     /// Symbols picked lately, newest first.
     pub recent: Vec<&'static str>,
     pub theme: Theme,
+    /// LaTeX put before the document starts: the macros and packages of the user.
+    pub preamble: String,
 }
 
 impl Default for Settings {
@@ -64,6 +66,7 @@ impl Default for Settings {
             preview: true,
             recent: Vec::new(),
             theme: Theme::System,
+            preamble: String::new(),
         }
     }
 }
@@ -100,6 +103,7 @@ impl Settings {
                         _ => Theme::System,
                     }
                 }
+                "preamble" => s.preamble = unfold(value),
                 _ => {}
             }
         }
@@ -109,7 +113,7 @@ impl Settings {
     pub fn to_text(&self) -> String {
         let flag = |b: bool| if b { "on" } else { "off" };
         format!(
-            "export_pt={}\nzoom={}\nsplit={}\ntoolbar={}\nsource={}\nsymbols={}\nhistory={}\npreview={}\nrecent={}\ntheme={}\n",
+            "export_pt={}\nzoom={}\nsplit={}\ntoolbar={}\nsource={}\nsymbols={}\nhistory={}\npreview={}\nrecent={}\ntheme={}\npreamble={}\n",
             self.export_pt,
             self.zoom,
             self.split,
@@ -120,6 +124,7 @@ impl Settings {
             flag(self.preview),
             self.recent.join(","),
             self.theme.name(),
+            fold(&self.preamble),
         )
     }
 
@@ -133,6 +138,29 @@ impl Settings {
         self.recent.insert(0, name);
         self.recent.truncate(RECENT);
     }
+}
+
+/// Puts text of several lines on one, for a `key=value` line.
+fn fold(text: &str) -> String {
+    text.replace('\r', "").replace('\\', "\\\\").replace('\n', "\\n")
+}
+
+/// Undoes [`fold`].
+fn unfold(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('n') => out.push('\n'),
+            Some(other) => out.push(other),
+            None => out.push(c),
+        }
+    }
+    out
 }
 
 /// Somewhere the preferences text is kept between runs.
@@ -198,6 +226,17 @@ mod tests {
         s.note_symbol("alpha");
         assert_eq!(s.recent, ["alpha", "beta"]);
         assert_eq!(Settings::parse(&s.to_text()), s);
+    }
+
+    #[test]
+    fn a_preamble_of_several_lines_is_kept() {
+        let preamble = "\\newcommand{\\R}{\\mathbb{R}}\n% a = b\n\\def\\n{\\nu}\\\\";
+        let s = Settings { preamble: preamble.to_string(), ..Default::default() };
+        let text = s.to_text();
+        assert_eq!(text.lines().filter(|l| l.starts_with("preamble=")).count(), 1);
+        assert_eq!(Settings::parse(&text).preamble, preamble);
+        // Windows line ends are not kept.
+        assert_eq!(Settings::parse(&Settings { preamble: "a\r\nb".into(), ..Default::default() }.to_text()).preamble, "a\nb");
     }
 
     #[test]

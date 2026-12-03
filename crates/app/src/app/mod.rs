@@ -14,6 +14,7 @@ mod icon;
 mod input;
 mod menus;
 mod panels;
+mod preamble;
 mod test_aids;
 #[cfg(test)]
 mod tests;
@@ -33,7 +34,7 @@ use eframe::egui::{self, Color32, Key, Pos2, Rect, Rounding, Sense, Stroke, Vec2
 use miktexit_core::editor::Editor;
 use miktexit_core::model::{Hull, Node};
 use miktexit_core::symbols::{self, Class};
-use miktexit_core::{commands, parse_formula};
+use miktexit_core::{commands, parse_formula, parse_formula_with, Macros};
 use miktexit_layout::raster::{self, Palette};
 use miktexit_layout::{Engine, Layout, MathFont};
 use miktexit_render::{export, Format, MikTex, Typesetter};
@@ -133,6 +134,15 @@ pub struct App {
     status: String,
     status_at: Instant,
     pub show_shortcuts: bool,
+    /// The preamble in use, and the macros the editor read from it.
+    preamble: String,
+    macros: Arc<Macros>,
+    /// The text in the preamble window, applied or not.
+    preamble_draft: String,
+    pub show_preamble: bool,
+    /// The preamble came with a picture being edited: it is not written
+    /// to the user's preferences.
+    preamble_borrowed: bool,
     /// Which side panels the window has already made room for.
     panels_sized: (bool, bool, bool),
     symbol_search: String,
@@ -188,7 +198,8 @@ impl App {
         let (editor, warnings) =
             if initial.trim().is_empty() { (Editor::default(), Vec::new()) } else { Editor::from_latex(initial) };
         let source = editor.body_latex();
-        App {
+        let preamble = settings.preamble.clone();
+        let mut app = App {
             font,
             editor,
             synced: source.clone(),
@@ -205,6 +216,11 @@ impl App {
             status: String::new(),
             status_at: Instant::now(),
             show_shortcuts: false,
+            preamble: String::new(),
+            macros: Arc::new(Macros::none()),
+            preamble_draft: String::new(),
+            show_preamble: false,
+            preamble_borrowed: false,
             panels_sized: (false, false, false),
             symbol_search: String::new(),
             history_search: String::new(),
@@ -219,11 +235,19 @@ impl App {
             view: None,
             started,
             aids: TestAids::default(),
-        }
+        };
+        app.use_preamble(&preamble);
+        app.source = app.editor.body_latex();
+        app.synced = app.source.clone();
+        app
     }
 
     /// Turns this window into an editing session for another program.
     pub fn with_session(mut self, session: Session) -> Self {
+        // A preamble named on the command line wins over the picture's.
+        if let Some(preamble) = session.preamble().filter(|_| !self.preamble_borrowed) {
+            self.borrow_preamble(preamble);
+        }
         self.session = Some(session);
         self
     }
@@ -413,6 +437,9 @@ impl App {
         });
         if self.show_shortcuts {
             self.shortcuts_window(ctx);
+        }
+        if self.show_preamble {
+            self.preamble_window(ctx);
         }
         self.save_settings(ctx);
         self.aids.frame(ctx, self.started, self.preview.is_pending());

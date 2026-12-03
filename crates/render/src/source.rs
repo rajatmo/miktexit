@@ -30,8 +30,46 @@ pub fn embed(bytes: Vec<u8>, format: Format, latex: &str) -> Vec<u8> {
     }
 }
 
-/// The LaTeX stored in a picture by [`embed`], whatever its format.
+/// Like [`embed`], also storing the preamble the formula was typeset with
+/// (the user's macros), so the picture can be edited where that preamble
+/// is not set up.
+pub fn embed_with_preamble(bytes: Vec<u8>, format: Format, latex: &str, preamble: &str) -> Vec<u8> {
+    embed(bytes, format, &pack(latex, preamble))
+}
+
+// A preamble travels in front of the formula, between two marker lines.
+// Both are LaTeX comments, so the stored text is still LaTeX.
+const PREAMBLE_MARK: &str = "%%miktexit-preamble\n";
+const FORMULA_MARK: &str = "\n%%miktexit-formula\n";
+
+fn pack(latex: &str, preamble: &str) -> String {
+    if preamble.trim().is_empty() {
+        latex.to_string()
+    } else {
+        format!("{PREAMBLE_MARK}{}{FORMULA_MARK}{latex}", preamble.trim())
+    }
+}
+
+/// Splits stored text into the formula and its preamble.
+fn unpack(stored: &str) -> (&str, &str) {
+    stored
+        .strip_prefix(PREAMBLE_MARK)
+        .and_then(|rest| rest.split_once(FORMULA_MARK))
+        .map_or((stored, ""), |(preamble, latex)| (latex, preamble))
+}
+
+/// The LaTeX of the formula stored in a picture by [`embed`], whatever
+/// its format.
 pub fn extract(bytes: &[u8]) -> Option<String> {
+    stored(bytes).map(|s| unpack(&s).0.to_string())
+}
+
+/// The preamble stored with the formula, if there is one.
+pub fn extract_preamble(bytes: &[u8]) -> Option<String> {
+    stored(bytes).map(|s| unpack(&s).1.to_string()).filter(|p| !p.is_empty())
+}
+
+fn stored(bytes: &[u8]) -> Option<String> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         extract_png(bytes)
     } else if bytes.starts_with(b"\xFF\xD8") {
@@ -177,6 +215,23 @@ mod tests {
 
     fn png() -> Vec<u8> {
         tiny_skia::Pixmap::new(3, 2).expect("size").encode_png().expect("png")
+    }
+
+    #[test]
+    fn a_preamble_travels_with_the_formula() {
+        let preamble = "\\newcommand{\\R}{\\mathbb{R}}\n\\usepackage{siunitx}";
+        for (format, bytes) in [
+            (Format::Svg, b"<svg xmlns='http://www.w3.org/2000/svg'><path d='M0 0'/></svg>".to_vec()),
+            (Format::Png, png()),
+        ] {
+            let with = embed_with_preamble(bytes.clone(), format, "$x\\in\\R$", &format!("  {preamble}\n\n"));
+            assert_eq!(extract(&with).as_deref(), Some("$x\\in\\R$"));
+            assert_eq!(extract_preamble(&with).as_deref(), Some(preamble));
+            // Without a preamble nothing extra is stored.
+            let without = embed_with_preamble(bytes.clone(), format, "$x$", " \n");
+            assert_eq!(without, embed(bytes, format, "$x$"));
+            assert_eq!((extract(&without).as_deref(), extract_preamble(&without)), (Some("$x$"), None));
+        }
     }
 
     #[test]

@@ -6,8 +6,10 @@
 //! selects the enclosing structure as a whole.
 
 use crate::commands::{self, Kind};
+use crate::macros::Macros;
 use crate::model::{Formula, Grid, Hull, Node, Path, Row, Step};
 use crate::{parser, symbols, writer};
+use std::sync::Arc;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cursor {
@@ -39,6 +41,8 @@ pub struct Editor {
     /// the row the selection ends up in.
     mark: Option<Cursor>,
     pending: Option<Pending>,
+    /// The user's macros, from the preamble.
+    macros: Arc<Macros>,
     undo: Vec<Snapshot>,
     redo: Vec<Snapshot>,
 }
@@ -61,6 +65,7 @@ impl Editor {
             anchor: None,
             mark: None,
             pending: None,
+            macros: Arc::new(Macros::none()),
             undo: Vec::new(),
             redo: Vec::new(),
         };
@@ -162,9 +167,32 @@ impl Editor {
 
     // ---- whole-formula operations -----------------------------------------
 
+    /// The user's macros the editor knows.
+    pub fn macros(&self) -> &Arc<Macros> {
+        &self.macros
+    }
+
+    /// Tells the editor which macros the preamble defines. The formula is
+    /// read again, so `\norm{x}` turns into a structure when `\norm`
+    /// becomes known, and back into a name and a group when it goes.
+    pub fn set_macros(&mut self, macros: Arc<Macros>) {
+        if *macros == *self.macros {
+            return;
+        }
+        let latex = self.latex();
+        self.macros = macros;
+        self.pending = None;
+        self.formula = parser::parse_formula_with(&latex, &self.macros).value;
+        self.sanitize();
+        self.anchor = None;
+        self.mark = None;
+        self.cursor = Cursor { path: Formula::root_path(), pos: 0 };
+        self.cursor.pos = self.row().len();
+    }
+
     /// Replaces the formula with parsed LaTeX. Returns parser warnings.
     pub fn set_latex(&mut self, src: &str) -> Vec<String> {
-        let parsed = parser::parse_formula(src);
+        let parsed = parser::parse_formula_with(src, &self.macros);
         if parsed.value == self.formula {
             return parsed.warnings;
         }
@@ -435,7 +463,23 @@ impl Editor {
     fn insert_named(&mut self, name: &str, selection: Row) {
         let pos = self.cursor.pos;
         // (node, cell to enter, position inside it)
-        let (node, enter): (Node, Option<(usize, usize)>) = if let Some(cmd) = commands::lookup(name) {
+        let user = self.macros.get(name).map(|m| (m.args, m.default.is_some()));
+        let (node, enter): (Node, Option<(usize, usize)>) = if let Some((count, _)) = user.filter(|u| u.0 > 0) {
+            // A macro of the user's: its first argument takes the selection.
+            let mut args = vec![Row::new(); count];
+            args[0] = selection;
+            let enter = (0..count).find(|&i| args[i].is_empty()).map(|i| (i, 0));
+            (Node::Cmd { name: name.into(), opt: None, args }, enter)
+        } else if user.is_some_and(|u| u.1) {
+            // Only an optional argument, which is left out.
+            (Node::Cmd { name: name.into(), opt: None, args: Vec::new() }, None)
+        } else if user.is_some() {
+            let n = selection.len();
+            self.row_mut().splice(pos..pos, selection);
+            self.cursor.pos = pos + n;
+            self.insert_node(Node::Sym(name.into()));
+            return;
+        } else if let Some(cmd) = commands::lookup(name) {
             let mut args = vec![Row::new(); cmd.args];
             let main = match cmd.kind {
                 Kind::Overset | Kind::Underset | Kind::Color => 1,
@@ -509,7 +553,20 @@ impl Editor {
         self.cursor.pos = 0;
     }
 
-    /// Command names starting with `prefix`, for completion.
+    /// Like [`Editor::completions`], with the user's macros among them.
+    pub fn complete(&self, prefix: &str, limit: usize) -> Vec<String> {
+        let mut out: Vec<String> = self.macros.iter().map(|m| m.name.clone()).filter(|n| n.starts_with(prefix)).collect();
+        for name in Editor::completions(prefix, usize::MAX) {
+            if !out.iter().any(|n| n == name) {
+                out.push(name.to_string());
+            }
+        }
+        out.sort_by(|a, b| a.len().cmp(&b.len()).then(a.cmp(b)));
+        out.truncate(limit);
+        out
+    }
+
+    /// Built-in command names starting with `prefix`, for completion.
     pub fn completions(prefix: &str, limit: usize) -> Vec<&'static str> {
         let mut out: Vec<&'static str> = Vec::new();
         let names = commands::COMMANDS
@@ -1011,7 +1068,7 @@ impl Editor {
         let nodes: Row = if self.in_text() {
             text.chars().filter(|c| !c.is_control()).map(Node::Char).collect()
         } else {
-            let mut f = parser::parse_formula(text).value;
+            let mut f = parser::parse_formula_with(text, &self.macros).value;
             if f.grid.nrows() * f.grid.ncols() == 1 {
                 std::mem::take(f.body_mut())
             } else {

@@ -61,6 +61,8 @@ pub struct Rendered {
     pub tex: String,
     /// The formula itself, with its math delimiters, as it was given.
     pub formula: String,
+    /// The extra preamble it was typeset with (the user's macros).
+    pub preamble: String,
 }
 
 /// Settings for a render run.
@@ -177,6 +179,7 @@ pub fn render_many(formulas: &[String], opts: &Options) -> Result<Vec<Option<Ren
                     dvi: dvi_bytes.clone(),
                     tex: tex.clone(),
                     formula: formulas[n - 1].clone(),
+                    preamble: opts.preamble.clone(),
                 });
             }
         }

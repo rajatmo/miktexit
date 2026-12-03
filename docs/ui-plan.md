@@ -42,7 +42,7 @@ Two studies fed this plan: one of LaTeXiT's interface (from its site, changelog 
 ## Not done, for later
 
 1. Re-import: embed the LaTeX in exported files so pasting or dropping one back restores the equation. The feature LaTeXiT users rely on most.
-2. Colour, preamble editing and export margins.
+2. Colour and export margins. (Preamble editing is done: Formula › Preamble and macros.)
 3. A library of named equations alongside the history.
 4. Dragging the result out to other programs.
 5. Highlighting in the source box the part the cursor is in.

@@ -25,11 +25,13 @@ pub enum PreviewState {
 
 struct Job {
     latex: String,
+    preamble: String,
     pixels_per_point: f32,
 }
 
 struct Done {
     latex: String,
+    preamble: String,
     result: Result<(Rendered, tiny_skia::Pixmap), String>,
 }
 
@@ -38,6 +40,10 @@ pub struct Preview {
     jobs: Sender<Job>,
     results: Receiver<Done>,
     state: PreviewState,
+    /// What goes before the document starts: the user's macros.
+    preamble: String,
+    /// The preamble changed, so the formula must be typeset again.
+    again: bool,
     /// The LaTeX last seen, and when it changed.
     seen: String,
     changed_at: Instant,
@@ -59,8 +65,8 @@ impl Preview {
                 while let Ok(newer) = job_rx.try_recv() {
                     job = newer;
                 }
-                let result = typeset(typesetter.as_ref(), &job.latex, job.pixels_per_point);
-                if done_tx.send(Done { latex: job.latex, result }).is_err() {
+                let result = typeset(typesetter.as_ref(), &job.latex, &job.preamble, job.pixels_per_point);
+                if done_tx.send(Done { latex: job.latex, preamble: job.preamble, result }).is_err() {
                     break;
                 }
                 repaint.request_repaint();
@@ -71,6 +77,8 @@ impl Preview {
             jobs,
             results,
             state: PreviewState::Idle,
+            preamble: String::new(),
+            again: false,
             seen: String::new(),
             changed_at: Instant::now(),
             submitted: String::new(),
@@ -85,7 +93,7 @@ impl Preview {
 
     /// True while a result for the current formula is still on its way.
     pub fn is_pending(&self) -> bool {
-        !is_blank(&self.seen) && (self.busy || self.seen != self.submitted)
+        !is_blank(&self.seen) && (self.busy || self.again || self.seen != self.submitted)
     }
 
     /// The typeset result, if it matches the current formula.
@@ -93,10 +101,30 @@ impl Preview {
         self.last.as_ref().filter(|(latex, _)| *latex == self.seen).map(|(_, r)| r)
     }
 
+    /// Sets the preamble formulas are typeset with. The current formula
+    /// is typeset again.
+    pub fn set_preamble(&mut self, preamble: &str) {
+        if preamble == self.preamble {
+            return;
+        }
+        self.preamble = preamble.to_string();
+        // Nothing typeset so far belongs to this preamble.
+        self.again = true;
+        self.last = None;
+        self.changed_at = Instant::now();
+        if let PreviewState::Ready { stale, .. } = &mut self.state {
+            *stale = true;
+        }
+    }
+
     /// Call every frame with the current LaTeX.
     pub fn request(&mut self, latex: &str, pixels_per_point: f32) {
         while let Ok(done) = self.results.try_recv() {
             self.busy = false;
+            if done.preamble != self.preamble {
+                // Typeset with a preamble that has since been replaced.
+                continue;
+            }
             let current = done.latex == self.seen;
             match done.result {
                 Ok((rendered, pixmap)) => {
@@ -124,7 +152,7 @@ impl Preview {
                 *stale = true;
             }
         }
-        if self.seen == self.submitted || self.busy {
+        if (self.seen == self.submitted && !self.again) || self.busy {
             return;
         }
         let waited = self.changed_at.elapsed();
@@ -132,6 +160,7 @@ impl Preview {
             self.ctx.request_repaint_after(DEBOUNCE - waited);
             return;
         }
+        self.again = false;
         if is_blank(&self.seen) {
             self.submitted = self.seen.clone();
             self.state = PreviewState::Idle;
@@ -143,7 +172,7 @@ impl Preview {
         if matches!(self.state, PreviewState::Idle | PreviewState::Failed(_)) {
             self.state = PreviewState::Working;
         }
-        let _ = self.jobs.send(Job { latex: self.seen.clone(), pixels_per_point });
+        let _ = self.jobs.send(Job { latex: self.seen.clone(), preamble: self.preamble.clone(), pixels_per_point });
     }
 }
 
@@ -155,9 +184,11 @@ fn is_blank(latex: &str) -> bool {
 fn typeset(
     typesetter: &dyn Typesetter,
     latex: &str,
+    preamble: &str,
     pixels_per_point: f32,
 ) -> Result<(Rendered, tiny_skia::Pixmap), String> {
-    let rendered = typesetter.typeset(latex, &Options::default()).map_err(|e| e.to_string())?;
+    let options = Options { preamble: preamble.to_string(), ..Options::default() };
+    let rendered = typesetter.typeset(latex, &options).map_err(|e| e.to_string())?;
     let pixmap = rasterize(&rendered.svg, SCALE * pixels_per_point).map_err(|e| e.to_string())?;
     Ok((rendered, pixmap))
 }

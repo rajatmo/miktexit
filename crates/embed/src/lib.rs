@@ -123,6 +123,13 @@ pub fn source(bytes: &[u8]) -> Option<String> {
     miktexit_render::source::extract(bytes)
 }
 
+/// The preamble a picture's formula was typeset with (the user's macros
+/// and packages), if the picture carries one. Pass it as
+/// [`TexOptions::preamble`] to typeset the formula again.
+pub fn preamble(bytes: &[u8]) -> Option<String> {
+    miktexit_render::source::extract_preamble(bytes)
+}
+
 /// True if pictures in this format can be opened again as equations.
 pub fn keeps_source(format: Format) -> bool {
     miktexit_render::source::carries_source(format)
