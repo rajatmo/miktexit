@@ -1,0 +1,79 @@
+# Builds the Windows installer on every push, and publishes it as a GitHub
+# release when a version tag is pushed:
+#
+#   git tag v0.2.0        (the same version as in Cargo.toml)
+#   git push origin v0.2.0
+name: Installer
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write   # to create the release; unused on ordinary pushes
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Read the version
+        id: version
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          if (-not $version) { throw 'No version found in Cargo.toml' }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "The tag $env:GITHUB_REF_NAME does not match version $version in Cargo.toml"
+          }
+
+      # The runner has no MiKTeX, so only the tests that need neither its
+      # math font nor its programs run here. The rest run on a developer's
+      # machine with `cargo test --workspace -- --include-ignored`.
+      - name: Test
+        run: cargo test -p miktexit-core -p miktexit-render -p miktexit-embed
+
+      - name: Install WiX
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          wix extension add --global WixToolset.UI.wixext/5.0.2
+
+      - name: Build the installer
+        shell: pwsh
+        run: ./installer/build.ps1
+
+      - name: Pack the portable zip
+        shell: pwsh
+        run: |
+          Compress-Archive -Path target/release/miktexit.exe, target/release/miktexit-cli.exe, README.md `
+            -DestinationPath dist/miktexit-${{ steps.version.outputs.version }}-x64-portable.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: miktexit-${{ steps.version.outputs.version }}-x64
+          path: |
+            dist/*.msi
+            dist/*.zip
+          if-no-files-found: error
+
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          $flags = @('--title', "miktexit $version", '--generate-notes', '--verify-tag')
+          # Versions before 1.0 are marked as pre-releases.
+          if ($version.StartsWith('0.')) { $flags += '--prerelease' }
+          gh release create $env:GITHUB_REF_NAME (Get-ChildItem dist/*.msi, dist/*.zip) @flags
+          if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }
