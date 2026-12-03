@@ -116,7 +116,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          # Versions before 1.0 are marked as pre-releases.
-          case "$VERSION" in 0.*) pre=--prerelease ;; *) pre= ;; esac
           gh release create "$GITHUB_REF_NAME" dist/* \
-            --title "miktexit $VERSION" --generate-notes --verify-tag $pre
+            --title "miktexit $VERSION" --generate-notes --verify-tag --latest
