@@ -1,32 +1,123 @@
 # miktexit
 
-A LaTeXiT-style equation editor for Windows, built on MiKTeX.
+A LaTeXiT-style equation editor for Windows, written in Rust on top of MiKTeX.
 
-Type or build an equation, get a typeset result from your real MiKTeX installation, and copy or drag it into other apps as SVG, PDF or PNG.
+Build an equation in a WYSIWYG editor or type its LaTeX, and get it typeset by your real MiKTeX installation. The editor and the LaTeX source beneath it always show the same equation.
 
-## Two modes, one equation
+The window opens with the editor in the middle, the History on the left and the typeset preview on the right. The three side panels are ticked in the View menu and remembered; Symbols starts closed:
 
-- **Equation mode**: a LaTeX source editor with live compiled preview.
-- **WYSIWYG mode**: structural math editing in the style of the LyX math editor.
+| Panel | What it is |
+| --- | --- |
+| Symbols | Searchable symbol palette with a row of recently used ones |
+| History (Ctrl+H) | Equations you copied, saved or replaced; click one to bring it back |
+| Typeset preview | The result as MiKTeX typesets it, and the LaTeX log on an error |
 
-Both modes edit the same LaTeX string. The source is always the truth; the output is always typeset by MiKTeX.
+The design decisions are in [docs/ui-plan.md](docs/ui-plan.md), the code structure in [docs/architecture.md](docs/architecture.md).
+
+## Using it from another program
+
+Exported SVG, PNG and JPEG pictures carry their LaTeX, so they can be opened again as equations. Other programs can use miktexit in three ways, described in [docs/integration.md](docs/integration.md):
+
+```powershell
+miktexit-cli render "E=mc^2" --out eq.png --size 32
+```
+
+```powershell
+miktexit --edit eq.png
+```
+
+or by linking the `miktexit-embed` crate. `integration/deckcraft-host` tests the library against the DeckCraft presentation program.
 
 ## Requirements
 
 - Windows 10 or 11
-- MiKTeX (no other TeX distribution is supported)
+- [MiKTeX](https://miktex.org) on PATH, with the `lm-math` package (no other TeX distribution is supported)
+- Rust, to build
 
-## Roadmap
+## Run
 
-| Milestone | Outcome |
+```powershell
+cargo run -p miktexit
+```
+
+```powershell
+cargo run -p miktexit -- "\frac{a}{b}"
+```
+
+## Using the editor
+
+The keys follow LyX's math editor. F1 in the app lists all of them.
+
+| To do this | Type |
 | --- | --- |
-| 0. Spike | Prove the MiKTeX compile-to-SVG pipeline and the WYSIWYG-to-LaTeX round trip |
-| 1. Equation mode | Source editor, live preview, error reporting, export and copy |
-| 2. MiKTeX integration | Detection, engine choice, missing-package handling, fast preamble caching |
-| 3. WYSIWYG mode | Visual editor, symbol palette, two-way sync with source |
-| 4. Library | History, saved equations, re-open an exported equation from its embedded source |
-| 5. Packaging | Installer, signing, updates |
+| A command or symbol | `\` then its name; Tab completes, Space inserts (`\alpha`, `\frac`, `\sqrt`, `\pmatrix`, `\text`) |
+| Superscript, subscript | `^`, `_` |
+| A structure by shortcut | Alt+M, then a key: F fraction, S root, U sum, I integral, `(` delimiters, G then a letter for Greek |
+| Leave the current structure | Space or Right |
+| Move between numerator and denominator, or scripts | Up, Down |
+| Move over a whole structure | Ctrl+Left, Ctrl+Right |
+| Next cell of a fraction or matrix | Tab |
+| A space; press again to widen it | Space at the top level |
+| Wrap something in a fraction, root or delimiters | Select it, then insert the structure |
+| New row | Ctrl+Enter |
+| Remove a structure but keep its contents | Backspace at the front of one of its cells |
 
-## Status
+After Alt+M the app shows what each following key does. Backspace on a whole structure selects it first and deletes it on the second press. Editing the LaTeX pane updates the editor, and the other way round. LaTeX the editor does not understand is kept as it is and shown in red.
 
-Planning. No code yet.
+## Copy and save
+
+| | Default | Shortcut | Other formats |
+| --- | --- | --- | --- |
+| Copy | SVG | Ctrl+Shift+C | PDF, PNG, JPEG, TIFF, BMP, EPS, DVI, LaTeX document |
+| Save | PDF | Ctrl+S | SVG, PNG, JPEG, TIFF, BMP, EPS, DVI, LaTeX document |
+
+- A copy carries fallbacks: SVG also puts a PNG and a bitmap on the clipboard, so it pastes into programs that do not take SVG.
+- PDF, EPS and DVI are copied as a file, which pastes into Explorer, mail and office programs.
+- Every format is cropped to the equation. In the save dialog the file type follows the extension.
+- Copies and saves are enlarged from LaTeX's 10 pt to the **Size** set above the result (36 pt by default, which suits slides). Images are 300 dpi and record that, so they come out the same physical size as the vector formats.
+
+The typesetting uses the `article` class and crops to the ink with `dvisvgm`. The `standalone` class is not used: it crops inline and `\[...\]` formulas tightly, but leaves `align` and similar environments at full line width.
+
+## Layout
+
+| Crate | Purpose |
+| --- | --- |
+| `crates/core` | Formula model, LaTeX parser and writer, editing commands, undo. No dependencies. |
+| `crates/layout` | On-screen layout from the math font's OpenType MATH table, and drawing |
+| `crates/render` | MiKTeX pipeline: `latex`, then `dvisvgm`, cropped to the ink |
+| `crates/embed` | The interface for other programs: picture from LaTeX, LaTeX from picture, editing sessions |
+| `crates/cli` | `miktexit-cli`, the same interface as a command |
+| `crates/app` | The window |
+| `integration/deckcraft-host` | A stand-in host that puts equations into DeckCraft decks |
+| `lyx-prototype` | The earlier version: stock LyX with a miktexit configuration |
+| `docs/lyx-study` | Notes on how LyX's math editor behaves, used as the reference for polish |
+
+## Tests
+
+```powershell
+cargo test --workspace
+```
+
+The tests that need MiKTeX are skipped by default:
+
+```powershell
+cargo test --workspace -- --include-ignored --nocapture
+```
+
+- **Round trip**: every equation in `crates/core/tests/corpus.tex` is parsed and written back; the tree and the text must be stable.
+- **MiKTeX round trip**: each corpus equation is typeset from its original source and from the editor's output; the two results must be identical.
+- **Editing**: keystroke scripts in, LaTeX out (`crates/core/tests/editing.rs`).
+- **Layout**: every cursor position has a caret; on-screen size is compared with MiKTeX's.
+
+The window can be driven for testing: `--keys "<script>"` types into the editor and `--screenshot file.png` saves a picture of the window and exits.
+
+## Not done yet
+
+- User-defined macros, colour, preamble editing, vertical lines in arrays
+- Drag-out, EMF export, LaTeX inside PDF output, opening a picture by dropping it on the window
+- C interface for programs not written in Rust; plug-ins for particular office suites
+- Installer
+
+## Licence
+
+Provisional: `MIT OR Apache-2.0`, to be finalised. Note that LyX's source was studied to write `docs/lyx-study`; the Rust code is written from those behaviour notes and is not a translation of LyX. `lyx-prototype` contains menu definitions adapted from LyX, which is GPL.

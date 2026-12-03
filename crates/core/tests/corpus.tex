@@ -1,0 +1,106 @@
+% Equation corpus. One formula per line; lines starting with % are comments.
+% Used for parser/writer round-trip tests and for MiKTeX render comparison.
+x
+a+b=c
+E=mc^2
+x^2+y^2=z^2
+x_i^2
+x^{a+b}_{i,j}
+a_{i_j}^{2^k}
+f'(x)
+f''(x)+g'(x)^2
+x'^2
+\alpha+\beta=\gamma
+\frac{a}{b}
+\frac{1}{1+\frac{1}{x}}
+\dfrac{a}{b}+\tfrac{c}{d}
+\binom{n}{k}=\frac{n!}{k!(n-k)!}
+\sqrt{x}
+\sqrt[3]{x^2+1}
+\sqrt{\frac{a}{b}}
+x=\frac{-b\pm\sqrt{b^2-4ac}}{2a}
+\int_{0}^{\infty}e^{-x^{2}}\,dx=\frac{\sqrt{\pi}}{2}
+\sum_{n=1}^{\infty}\frac{1}{n^2}=\frac{\pi^2}{6}
+\prod_{i=1}^{n}x_i
+\lim_{x\to 0}\frac{\sin x}{x}=1
+\oint_C \mathbf{F}\cdot d\mathbf{r}
+\iint_D f(x,y)\,dx\,dy
+\left(\frac{a}{b}\right)^n
+\left[\sum_{i=1}^{n}x_i\right]^2
+\left\{x\in\mathbb{R}\mid x>0\right\}
+\left.\frac{df}{dx}\right|_{x=0}
+\left\langle\psi\middle|\phi\right\rangle
+\left\|x\right\|_2
+\hat{x}+\bar{y}+\vec{v}+\tilde{z}+\dot{a}+\ddot{b}
+\overline{a+b}+\underline{c}
+\overbrace{a+b+c}^{3}+\underbrace{x+y}_{2}
+\widehat{ABC}
+\mathrm{d}x
+\mathbf{A}\mathbf{x}=\mathbf{b}
+\mathbb{R}^n\to\mathbb{C}
+\mathcal{L}\{f(t)\}
+\mathfrak{g}
+\sin^2\theta+\cos^2\theta=1
+\log_2 n
+e^{i\pi}+1=0
+a\leq b\geq c\neq d\approx e\equiv f
+A\subseteq B\cup C\cap D
+x\in A\Rightarrow x\notin B
+\forall\epsilon>0\,\exists\delta>0
+\nabla\cdot\mathbf{E}=\frac{\rho}{\varepsilon_0}
+\nabla\times\mathbf{B}=\mu_0\mathbf{J}+\mu_0\varepsilon_0\frac{\partial\mathbf{E}}{\partial t}
+i\hbar\frac{\partial}{\partial t}\Psi=\hat{H}\Psi
+\begin{pmatrix}a&b\\c&d\end{pmatrix}
+\begin{bmatrix}1&0&0\\0&1&0\\0&0&1\end{bmatrix}
+\begin{vmatrix}a&b\\c&d\end{vmatrix}=ad-bc
+\begin{matrix}a&b\\c&d\end{matrix}
+f(x)=\begin{cases}x^2&x\geq 0\\-x&x<0\end{cases}
+\begin{cases}x+y=1\\x-y=0\end{cases}
+\begin{aligned}a&=b+c\\&=d\end{aligned}
+\begin{array}{cc}a&b\\c&d\end{array}
+\left(\begin{array}{c|c}A&B\\\hline C&D\end{array}\right)
+x\quad y\qquad z\,w\;v\!u
+a\cdot b\times c\div d\pm e\mp f
+x\to\infty
+\text{if }x>0
+f(x)=x\text{ for all }x\in\mathbb{R}
+\operatorname{rank}(A)
+\overset{\text{def}}{=}
+\underset{x}{\operatorname{argmax}}f(x)
+\stackrel{?}{=}
+\xrightarrow{f}
+\xrightarrow[below]{above}
+\boxed{E=mc^2}
+\frac{\partial^2 u}{\partial x^2}+\frac{\partial^2 u}{\partial y^2}=0
+\sum_{\substack{i<j\\j<n}}a_{ij}
+{a\over b}
+{n\choose k}
+\displaystyle\sum_{i=1}^n i
+\scriptstyle x+y
+a\bmod b
+a\pmod{n}
+\ldots,\cdots,\vdots,\ddots
+\int\limits_a^b f
+\sum\nolimits_i x_i
+\Gamma(z)=\int_0^\infty t^{z-1}e^{-t}\,dt
+\zeta(s)=\sum_{n=1}^\infty\frac{1}{n^s}=\prod_{p}\frac{1}{1-p^{-s}}
+\mathbf{F}=m\mathbf{a}
+P(A\mid B)=\frac{P(B\mid A)P(A)}{P(B)}
+\sigma=\sqrt{\frac{1}{N}\sum_{i=1}^N(x_i-\mu)^2}
+\left(1+\frac{1}{n}\right)^n\to e
+\phantom{x}+\vphantom{\frac{a}{b}}y
+\cancel{x}
+\textcolor{red}{x+y}
+\mathbf{x}^{\mathsf{T}}A\mathbf{x}
+a\,\%\,b
+\{a,b\}
+\#S+\$5+\&
+\unknowncmd{a}{b}+\anotherone
+\begin{unknownenv}a&b\\c\end{unknownenv}
+$x+y$
+\[x+y\]
+\begin{equation}E=mc^2\end{equation}
+\begin{align}a&=b\\c&=d\end{align}
+\begin{align*}x&=1&y&=2\\z&=3&w&=4\end{align*}
+\begin{gather}a=b\\c=d\end{gather}
+\begin{multline}a+b+c\\+d+e\end{multline}

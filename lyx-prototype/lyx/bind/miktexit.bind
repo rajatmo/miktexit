@@ -1,0 +1,9 @@
+# miktexit key bindings: LyX's standard Windows bindings plus equation actions.
+
+Format 5
+
+\bind_file cua.bind
+
+\bind "C-S-c"	"buffer-update eqclip"
+\bind "C-S-s"	"buffer-export svg"
+\bind "C-S-l"	"dialog-toggle view-source"

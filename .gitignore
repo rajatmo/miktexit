@@ -16,3 +16,4 @@ target/
 Thumbs.db
 .vscode/
 .idea/
+integration/*/target/

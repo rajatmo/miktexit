@@ -1,0 +1,54 @@
+# Architecture
+
+Six crates, each with one job. Arrows point at what a crate depends on.
+
+```
+miktexit (window) ──► miktexit-embed ──► miktexit-render ──► MiKTeX (latex, dvisvgm)
+      │                     │
+      ├──► miktexit-layout ─┴──► miktexit-core
+miktexit-cli ──► miktexit-embed
+```
+
+| Crate | Job | Depends on |
+| --- | --- | --- |
+| `core` | Formula tree, LaTeX parser and writer, editing commands, undo | nothing |
+| `layout` | Position glyphs from the math font; hit testing; drawing to pixels | `core`, ttf-parser, tiny-skia |
+| `render` | Have a formula typeset; derive every file format from the result; keep the LaTeX inside pictures | resvg, svg2pdf, image |
+| `embed` | The interface for other programs: picture from LaTeX, LaTeX from picture, start an editing session | `core`, `render` |
+| `cli` | The same interface as a command | `embed` |
+| `app` | The window | all of the above, egui |
+
+## How the principles are applied
+
+**One responsibility per unit.** The window was one 2,400-line file. It is now `crates/app/src/app/` with a file per concern, the largest about 320 lines:
+
+| File | Concern |
+| --- | --- |
+| `mod.rs` | The window's state, its services, and the order in which a frame is put together |
+| `actions.rs` | What the window does to the equation: tools, copy, save, history, finishing a session |
+| `canvas.rs` | Drawing the formula, caret and selection; the mouse; popups beside the cursor |
+| `input.rs` | The keyboard |
+| `menus.rs`, `toolbar.rs`, `panels.rs`, `chrome.rs` | Each part of the window around the editor |
+| `tools.rs` | The toolbar's contents as data |
+| `test_aids.rs` | Self-screenshot and start-up timing |
+
+Beside it: `settings.rs` (preferences as data, with a text form), `history.rs`, `clipboard.rs`, `preview.rs` (background typesetting), `session.rs` (editing for a host), `keys.rs` (LyX key bindings) and `main.rs` (command line only).
+
+**Open for extension.** A new host integration, typesetter or storage place is a new implementation of an existing trait, not an edit to the window. Toolbar entries are rows in a table. New file formats are still a `match` in `render::export`: nine formats did not justify a registry.
+
+**Substitutable implementations, small interfaces.** Each trait asks for only what its user needs:
+
+| Trait | Methods | Real implementation | Stand-in |
+| --- | --- | --- | --- |
+| `render::Typesetter` | `typeset` | `MikTex` | any closure; tests use a fixed drawing |
+| `app::Clipboard` | `copy`, `copy_text`, `paste_text` | `SystemClipboard` | `MemoryClipboard` |
+| `app::SettingsStore` | `load`, `save` | `FileStore` | `MemoryStore` |
+
+**Dependencies point at abstractions.** `App::new` receives a `Services` value holding the typesetter, clipboard, history and settings store. Three ready-made sets exist: `Services::system()` for normal use, `Services::look_only()` for scripted runs that must not change the user's files, and `Services::detached(..)` for tests. Because of this the window tests no longer start MiKTeX for every keystroke, never touch the real clipboard or preferences, and can check that Ctrl+Shift+C really copies.
+
+## Known debts
+
+- `core/src/editor.rs` (about 1,450 lines) still mixes cursor movement, selection, structural edits and the key-script runner. It is the next thing to split.
+- `layout/src/engine.rs` (about 1,390 lines) lays out every node kind in one file.
+- The window's parts are separate files but still methods on one `App` type that share its fields; they are not yet independent widgets.
+- `render::export` decides formats with a `match`, and PDF output carries no LaTeX.

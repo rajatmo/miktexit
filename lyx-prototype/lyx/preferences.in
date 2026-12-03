@@ -1,0 +1,25 @@
+# miktexit preferences for LyX. Installed by install.ps1, which replaces
+# @SCRIPTS@ with the absolute path of the installed scripts folder.
+# Settings changed later in LyX's Preferences dialog are saved back here.
+
+Format 39
+
+\ui_file "miktexit"
+\bind_file "miktexit"
+
+# Typeset each formula with MiKTeX as soon as the cursor leaves it.
+\preview on
+\preview_scale_factor 1.2
+
+# Make the image formats exportable as whole documents.
+\format "svg" "svg" "SVG" "" "auto" "auto" "document,vector,menu=export" "image/svg+xml"
+\format "png" "png" "PNG" "" "auto" "auto" "document,menu=export" "image/x-png"
+\format "eqpdf" "pdf" "PDF (equation)" "" "pdfview" "" "document,vector,menu=export" ""
+\format "eqclip" "eqclip" "Clipboard (SVG and PNG)" "" "" "" "document,menu=none" ""
+
+# latex -> dvi -> svg, cropped to the ink with a 1pt margin. PDF and PNG are
+# derived from the SVG, so all three share the same bounding box.
+\converter "dvi" "svg" "dvisvgm --no-fonts --exact-bbox --bbox=1pt -o $$o $$i" ""
+\converter "svg" "png" "rsvg-convert -f png -z 4 -o $$o $$i" ""
+\converter "svg" "eqpdf" "rsvg-convert -f pdf -o $$o $$i" ""
+\converter "svg" "eqclip" "powershell -NoProfile -File \"@SCRIPTS@/copy-equation.ps1\" $$i $$o" ""

@@ -1,0 +1,41 @@
+# miktexit user interface for LyX.
+#
+# Menus are defined from scratch in miktexit-menus.inc. Toolbars come from
+# miktexit-toolbars.inc, which install.ps1 generates from LyX's own
+# stdtoolbars.inc with the document-oriented toolbars removed.
+
+Format 5
+
+Include "miktexit-menus.inc"
+
+Include "stdcontext.inc"
+
+Include "miktexit-toolbars.inc"
+
+ToolbarSet
+	Toolbar "miktexit" "Equation"
+		Item "Copy equation to clipboard (SVG and PNG)" "buffer-update eqclip"
+		Item "Export as SVG" "buffer-export svg"
+		Item "Preview typeset result" "buffer-view pdf2"
+		Separator
+		Item "Undo" "undo"
+		Item "Redo" "redo"
+		Item "Cut" "cut"
+		Item "Copy" "copy"
+		Item "Paste" "paste"
+		Separator
+		Item "Insert formula" "math-mode on"
+		Item "Toggle display / inline" "math-display"
+		Item "Insert TeX code" "ert-insert"
+	End
+End
+
+# The math toolbars keep LyX's default "auto" setting on purpose: LyX stores
+# toolbar state per toolbar name in the registry, shared with a normal LyX.
+Toolbars
+	"miktexit" "on,top"
+	"math_panels" "auto,math,bottom"
+	"math" "auto,math,bottom"
+	"mathmacrotemplate" "auto,mathmacrotemplate,bottom"
+	"minibuffer" "auto,minibuffer,bottom"
+End

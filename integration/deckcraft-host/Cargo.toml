@@ -1,0 +1,24 @@
+# A stand-in for a host application: links DeckCraft's engine and
+# miktexit-embed, and nothing else of miktexit. It is not part of the
+# miktexit workspace and expects a DeckCraft checkout beside this
+# repository (../../../deckcraft-src). See docs/integration.md.
+[package]
+name = "deckcraft-host"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+miktexit-embed = { path = "../../crates/embed" }
+deckcraft-engine = { path = "../../../deckcraft-src/crates/engine" }
+serde_json = "1"
+
+# DeckCraft's own overrides do not reach a crate outside its workspace,
+# so a host has to repeat them (copied from its root Cargo.toml).
+[patch.crates-io]
+krilla = { git = "https://github.com/storytold/craft-libs", rev = "82ae5969349f2f70175011e01983eea32e4ae905", version = "=0.8.2" }
+ecolor = { git = "https://github.com/storytold/egui.git", rev = "07c20531f89717e461c0f387dd1f9649553f9321" }
+emath = { git = "https://github.com/storytold/egui.git", rev = "07c20531f89717e461c0f387dd1f9649553f9321" }
+epaint_default_fonts = { git = "https://github.com/storytold/egui.git", rev = "07c20531f89717e461c0f387dd1f9649553f9321" }

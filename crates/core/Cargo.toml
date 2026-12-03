@@ -1,0 +1,8 @@
+[package]
+name = "miktexit-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Formula model, LaTeX parser and writer, and editing commands for miktexit"
+
+[dependencies]

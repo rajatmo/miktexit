@@ -1,0 +1,447 @@
+//! Tests that drive the window itself, without opening one: real key
+//! presses, Alt+M sequences, clicks and drags go through the same code as
+//! in the running app. They need MiKTeX for the math font.
+use super::*;
+use eframe::egui::{Event, Modifiers, PointerButton, RawInput};
+use crate::clipboard::MemoryClipboard;
+use miktexit_core::model::{Path, Step};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// A typesetter that answers at once with a small drawing, or with an
+/// error for `\\broken`.
+fn stand_in(formula: &str, _: &miktexit_render::Options) -> Result<miktexit_render::Rendered, miktexit_render::RenderError> {
+    if formula.contains("\\broken") {
+        return Err(miktexit_render::RenderError::Latex("! Undefined control sequence.".into()));
+    }
+    Ok(miktexit_render::Rendered {
+        svg: "<svg xmlns='http://www.w3.org/2000/svg' width='30pt' height='10pt' viewBox='0 0 30 10'><rect width='30' height='10'/></svg>".into(),
+        dvi: Vec::new(),
+        tex: String::new(),
+        formula: formula.into(),
+    })
+}
+
+struct Harness {
+    ctx: egui::Context,
+    app: App,
+    time: f64,
+    clipboard: MemoryClipboard,
+}
+
+const NONE: Modifiers = Modifiers::NONE;
+const SHIFT: Modifiers = Modifiers::SHIFT;
+const ALT: Modifiers = Modifiers::ALT;
+fn ctrl() -> Modifiers {
+    Modifiers { ctrl: true, command: true, ..Modifiers::NONE }
+}
+
+impl Harness {
+    fn new(latex: &str) -> Harness {
+        let ctx = egui::Context::default();
+        let font = MathFont::from_miktex();
+        // Detached services keep test runs away from the user's
+        // preferences, history and clipboard, and from MiKTeX's typesetter.
+        let clipboard = MemoryClipboard::default();
+        let services = Services::detached(Arc::new(stand_in), clipboard.clone());
+        let mut app = App::new(&ctx, font, latex, Instant::now(), services);
+        // Start from the bare window: the tests open panels themselves.
+        app.settings.history = false;
+        app.settings.preview = false;
+        let mut h = Harness { ctx, app, time: 0.0, clipboard };
+        // A few frames to lay out and give the canvas keyboard focus.
+        for _ in 0..3 {
+            h.frame(Vec::new(), NONE);
+        }
+        h
+    }
+
+    fn frame(&mut self, events: Vec<Event>, modifiers: Modifiers) {
+        self.time += 0.02;
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0, 680.0))),
+            time: Some(self.time),
+            modifiers,
+            events,
+            focused: true,
+            ..Default::default()
+        };
+        let app = &mut self.app;
+        let _ = self.ctx.run(input, |ctx| app.ui(ctx));
+    }
+
+    fn key(&mut self, key: Key, modifiers: Modifiers) {
+        let event = Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers };
+        self.frame(vec![event], modifiers);
+        self.frame(Vec::new(), NONE);
+    }
+
+    fn text(&mut self, text: &str) {
+        for c in text.chars() {
+            self.frame(vec![Event::Text(c.to_string())], NONE);
+        }
+        self.frame(Vec::new(), NONE);
+    }
+
+    /// Screen position of a cursor position, at mid caret height.
+    fn at(&self, path: &Path, pos: usize) -> Pos2 {
+        let canvas = self.app.canvas.as_ref().expect("canvas");
+        let (origin, scale) = self.app.view.expect("view");
+        let (x, top, bottom) = canvas.layout.caret(path, pos).expect("caret");
+        origin + Vec2::new(x, (top + bottom) / 2.0) * scale
+    }
+
+    fn press(&mut self, at: Pos2, pressed: bool, modifiers: Modifiers) {
+        let button = Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers };
+        self.frame(vec![Event::PointerMoved(at), button], modifiers);
+    }
+
+    fn click(&mut self, at: Pos2, modifiers: Modifiers) {
+        self.press(at, true, modifiers);
+        self.press(at, false, modifiers);
+        self.frame(Vec::new(), NONE);
+    }
+
+    fn drag(&mut self, from: Pos2, to: Pos2) {
+        self.press(from, true, NONE);
+        for i in 1..=6 {
+            let p = from + (to - from) * (i as f32 / 6.0);
+            self.frame(vec![Event::PointerMoved(p)], NONE);
+        }
+        self.press(to, false, NONE);
+        self.frame(Vec::new(), NONE);
+    }
+
+    /// Lets the double-click window pass.
+    fn wait(&mut self) {
+        self.time += 1.0;
+        self.frame(Vec::new(), NONE);
+    }
+
+    /// Runs frames until the stand-in typesetter has answered.
+    fn settle(&mut self) {
+        for _ in 0..200 {
+            self.time += 0.4;
+            self.frame(Vec::new(), NONE);
+            if !self.app.preview.is_pending() && self.app.deferred.is_none() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        panic!("typesetting did not settle");
+    }
+
+    fn latex(&mut self) -> String {
+        self.app.editor.commit_command();
+        miktexit_core::write_row(self.app.editor.formula().body())
+    }
+
+    fn selected(&self) -> Option<String> {
+        self.app.editor.copy()
+    }
+}
+
+fn root() -> Path {
+    vec![Step { node: 0, cell: 0 }]
+}
+fn cell(node: usize, cell: usize) -> Path {
+    vec![Step { node: 0, cell: 0 }, Step { node, cell }]
+}
+
+#[test]
+fn typing_reaches_the_editor() {
+    let mut h = Harness::new("");
+    h.text("x^2 +y");
+    assert_eq!(h.latex(), "x^{2}+y");
+}
+
+#[test]
+fn lyx_prefix_keys() {
+    let mut h = Harness::new("");
+    // Alt+M F: fraction. Then the numerator, Down, the denominator.
+    h.key(Key::M, ALT);
+    assert_eq!(h.app.prefix, Prefix::Math);
+    h.text("f");
+    assert_eq!(h.app.prefix, Prefix::None);
+    h.text("a");
+    h.key(Key::ArrowDown, NONE);
+    h.text("b");
+    assert_eq!(h.latex(), "\\frac{a}{b}");
+    h.key(Key::ArrowRight, NONE);
+    // Alt+M G A: alpha. Alt+M (: delimiters. Alt+M S: root.
+    h.key(Key::M, ALT);
+    h.text("g");
+    assert_eq!(h.app.prefix, Prefix::Greek);
+    h.text("a");
+    h.key(Key::M, ALT);
+    h.text("(");
+    h.text("x");
+    h.key(Key::ArrowRight, NONE);
+    h.key(Key::M, ALT);
+    h.text("s");
+    h.text("y");
+    assert_eq!(h.latex(), "\\frac{a}{b}\\alpha\\left(x\\right)\\sqrt{y}");
+    // Escape abandons a sequence; an unknown key does nothing.
+    h.key(Key::M, ALT);
+    h.key(Key::Escape, NONE);
+    assert_eq!(h.app.prefix, Prefix::None);
+    h.key(Key::M, ALT);
+    h.text("?");
+    assert_eq!(h.latex(), "\\frac{a}{b}\\alpha\\left(x\\right)\\sqrt{y}");
+}
+
+#[test]
+fn control_shortcuts() {
+    let mut h = Harness::new("a\\frac{1}{2}b");
+    // Ctrl+Left steps over the fraction; plain Left would enter it.
+    h.key(Key::ArrowLeft, ctrl());
+    h.key(Key::ArrowLeft, ctrl());
+    h.text("x");
+    assert_eq!(h.latex(), "ax\\frac{1}{2}b");
+    h.key(Key::Delete, ctrl());
+    assert_eq!(h.latex(), "axb");
+    h.key(Key::Z, ctrl());
+    assert_eq!(h.latex(), "ax\\frac{1}{2}b");
+    h.key(Key::Y, ctrl());
+    assert_eq!(h.latex(), "axb");
+    h.key(Key::K, ctrl());
+    assert_eq!(h.latex(), "ax");
+    h.key(Key::A, ctrl());
+    assert_eq!(h.selected().as_deref(), Some("ax"));
+    // Ctrl+M: text. Ctrl+Space: thin space.
+    let mut h = Harness::new("");
+    h.key(Key::M, ctrl());
+    h.text("if");
+    h.key(Key::ArrowRight, NONE);
+    h.key(Key::Space, ctrl());
+    h.text("x");
+    assert_eq!(h.latex(), "\\text{if}\\,x");
+}
+
+#[test]
+fn shift_arrows_select() {
+    let mut h = Harness::new("abc\\sqrt{xy}");
+    h.key(Key::ArrowLeft, SHIFT);
+    assert_eq!(h.selected().as_deref(), Some("\\sqrt{xy}"));
+    h.key(Key::ArrowLeft, SHIFT);
+    assert_eq!(h.selected().as_deref(), Some("c\\sqrt{xy}"));
+    h.key(Key::ArrowRight, SHIFT);
+    assert_eq!(h.selected().as_deref(), Some("\\sqrt{xy}"));
+    h.text("z");
+    assert_eq!(h.latex(), "abcz");
+    // Shift+Up from the denominator to the numerator takes the fraction.
+    let mut h = Harness::new("\\frac{12}{34}");
+    h.key(Key::ArrowLeft, NONE);
+    h.key(Key::ArrowDown, NONE);
+    h.key(Key::ArrowUp, SHIFT);
+    assert_eq!(h.selected().as_deref(), Some("\\frac{12}{34}"));
+}
+
+#[test]
+fn clicks_place_the_cursor() {
+    let mut h = Harness::new("a+\\frac{12}{345}+b");
+    // In the numerator, between 1 and 2.
+    h.click(h.at(&cell(2, 0), 1), NONE);
+    assert_eq!((h.app.editor.cursor().path.clone(), h.app.editor.cursor().pos), (cell(2, 0), 1));
+    h.wait();
+    // In the denominator, at its end.
+    h.click(h.at(&cell(2, 1), 3), NONE);
+    assert_eq!((h.app.editor.cursor().path.clone(), h.app.editor.cursor().pos), (cell(2, 1), 3));
+    h.wait();
+    // In the outer row, right after `a`; typing lands there.
+    h.click(h.at(&root(), 1), NONE);
+    h.text("x");
+    assert_eq!(h.latex(), "ax+\\frac{12}{345}+b");
+}
+
+#[test]
+fn dragging_selects() {
+    let mut h = Harness::new("ab\\frac{12}{34}cd");
+    // Within the outer row.
+    h.drag(h.at(&root(), 0), h.at(&root(), 2));
+    assert_eq!(h.selected().as_deref(), Some("ab"));
+    h.wait();
+    // From inside the numerator out to the end: the fraction comes whole.
+    h.drag(h.at(&cell(2, 0), 1), h.at(&root(), 5));
+    assert_eq!(h.selected().as_deref(), Some("\\frac{12}{34}cd"));
+    h.wait();
+    // Inside the numerator only.
+    h.drag(h.at(&cell(2, 0), 0), h.at(&cell(2, 0), 2));
+    assert_eq!(h.selected().as_deref(), Some("12"));
+    h.wait();
+    // Backwards.
+    h.drag(h.at(&root(), 5), h.at(&root(), 3));
+    assert_eq!(h.selected().as_deref(), Some("cd"));
+    h.text("z");
+    assert_eq!(h.latex(), "ab\\frac{12}{34}z");
+}
+
+#[test]
+fn shift_click_and_multiple_clicks() {
+    let mut h = Harness::new("abc\\sqrt{xyz}d");
+    h.click(h.at(&root(), 1), NONE);
+    h.wait();
+    h.click(h.at(&root(), 3), SHIFT);
+    assert_eq!(h.selected().as_deref(), Some("bc"));
+    h.wait();
+    // Double click: the cell. Triple click: everything.
+    let p = h.at(&cell(3, 0), 1);
+    h.click(p, NONE);
+    h.click(p, NONE);
+    assert_eq!(h.selected().as_deref(), Some("xyz"));
+    h.click(p, NONE);
+    assert_eq!(h.selected().as_deref(), Some("abc\\sqrt{xyz}d"));
+}
+
+#[test]
+fn side_panels_are_off_until_ticked() {
+    let mut h = Harness::new("x");
+    assert!(!h.app.settings.symbols && !h.app.settings.history && !h.app.settings.preview);
+    let narrow = h.app.view.expect("view").0.x;
+    // Opening panels takes room from the editor; typing still works.
+    h.app.settings.symbols = true;
+    h.app.settings.history = true;
+    h.app.settings.preview = true;
+    for _ in 0..3 {
+        h.frame(Vec::new(), NONE);
+    }
+    assert!(h.app.view.expect("view").0.x != narrow);
+    h.app.focus_canvas = true;
+    h.frame(Vec::new(), NONE);
+    h.frame(Vec::new(), NONE);
+    h.text("+y");
+    assert_eq!(h.latex(), "x+y");
+    // Ctrl+H toggles the history.
+    h.key(Key::H, ctrl());
+    assert!(!h.app.settings.history);
+}
+
+#[test]
+fn history_keeps_and_restores_equations() {
+    let mut h = Harness::new("a+b");
+    // Starting a new formula keeps the old one.
+    h.key(Key::N, ctrl());
+    assert_eq!(h.latex(), "");
+    assert_eq!(h.app.history.entries().len(), 1);
+    h.text("c");
+    // Loading from history swaps them: the one left behind is kept too.
+    let old = h.app.history.entries()[0].latex.clone();
+    h.app.load_from_history(&old);
+    h.frame(Vec::new(), NONE);
+    assert_eq!(h.latex(), "a+b");
+    let all: Vec<String> = h.app.history.entries().iter().map(|e| e.latex.clone()).collect();
+    assert_eq!(all.len(), 2);
+    assert!(all[0].contains('c') && all[1].contains("a+b"));
+    // Undo goes back to what was there before loading.
+    h.key(Key::Z, ctrl());
+    assert_eq!(h.latex(), "c");
+    // Thumbnails can be drawn for every entry.
+    let ctx = h.ctx.clone();
+    for latex in all {
+        assert!(h.app.thumbnail(&ctx, &latex).is_some());
+    }
+}
+
+#[test]
+fn source_box_edits_the_contents() {
+    let mut h = Harness::new("\\[x\\]");
+    assert_eq!(h.app.source, "x");
+    // Plain contents keep the current type.
+    h.app.source = "y^2".into();
+    let full = h.app.wrap(&h.app.source.clone());
+    h.app.editor.set_latex(&full);
+    assert_eq!(h.app.editor.latex().replace('\n', ""), "\\[y^{2}\\]");
+    // The type selector's wrapper follows the formula type.
+    h.app.editor.set_hull(Hull::Inline);
+    assert_eq!(h.app.wrap("z"), "$z$");
+    h.app.editor.set_hull(Hull::Env("align*".into()));
+    assert_eq!(h.app.wrap("a&=b"), "\\begin{align*}a&=b\\end{align*}");
+}
+
+#[test]
+fn status_line_says_where_the_cursor_is() {
+    let mut h = Harness::new("\\frac{a}{b}+\\alpha");
+    assert_eq!(h.app.breadcrumb(), "display      after \\alpha");
+    h.click(h.at(&cell(0, 1), 1), NONE);
+    assert_eq!(h.app.breadcrumb(), "display  ›  fraction  ›  denominator");
+    let mut h = Harness::new("x^{2}");
+    h.key(Key::ArrowUp, NONE);
+    assert_eq!(h.app.breadcrumb(), "display  ›  superscript");
+}
+
+#[test]
+fn copy_goes_through_the_injected_clipboard() {
+    let mut h = Harness::new("");
+    h.text("a+b");
+    // Asked for at once, while typesetting is still under way: the copy
+    // happens when the result arrives.
+    h.key(Key::C, Modifiers { shift: true, ..ctrl() });
+    h.settle();
+    let held = h.clipboard.0.borrow();
+    let (format, formula, svg) = held.picture.as_ref().expect("a picture was copied");
+    assert_eq!((*format, formula.as_str()), (Format::Svg, "\\[\na+b\n\\]"));
+    // Enlarged from LaTeX's 10 pt to the default 36 pt.
+    assert!(svg.contains("width='108pt'"), "{svg}");
+    drop(held);
+    // The copied equation is in the history.
+    assert_eq!(h.app.history.entries()[0].latex, "\\[\na+b\n\\]");
+}
+
+#[test]
+fn a_latex_error_is_reported_and_nothing_is_copied() {
+    let mut h = Harness::new("\\[\\broken\\]");
+    h.settle();
+    assert!(matches!(h.app.preview.state(), PreviewState::Failed(m) if m.contains("Undefined control sequence")));
+    h.key(Key::C, Modifiers { shift: true, ..ctrl() });
+    h.settle();
+    assert!(h.clipboard.0.borrow().picture.is_none());
+    assert!(h.app.status.starts_with("Nothing to copy"), "{}", h.app.status);
+}
+
+#[test]
+fn preferences_reach_the_store_and_come_back() {
+    let mut h = Harness::new("");
+    h.app.settings.symbols = true;
+    h.app.settings.set_zoom(48.0);
+    h.frame(Vec::new(), NONE);
+    let stored = h.app.store.load().expect("saved");
+    let read = Settings::parse(&stored);
+    assert!(read.symbols && !read.history && read.zoom == 48.0, "{stored}");
+}
+
+#[test]
+fn a_session_writes_the_picture_back_on_done() {
+    let dir = std::env::temp_dir().join(format!("miktexit-app-session-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("dir");
+    let file = dir.join("eq.svg");
+    let saved = Arc::new(AtomicBool::new(false));
+    let (session, latex) = Session::open(&file, saved.clone()).expect("open");
+    assert!(latex.is_empty());
+
+    let mut h = Harness::new("");
+    h.app.session = Some(session);
+    h.text("x^2");
+    // Done straight away: it waits for the typesetter, then writes.
+    let ctx = h.ctx.clone();
+    h.app.finish_session(&ctx);
+    assert!(!saved.load(Ordering::SeqCst));
+    h.settle();
+    assert!(saved.load(Ordering::SeqCst));
+    let bytes = std::fs::read(&file).expect("written");
+    assert_eq!(miktexit_embed::source(&bytes).as_deref(), Some("\\[\nx^{2}\n\\]"));
+
+    // A second session on the same file opens on that equation.
+    let (_, latex) = Session::open(&file, Arc::default()).expect("reopen");
+    assert_eq!(latex, "\\[\nx^{2}\n\\]");
+    let h2 = Harness::new(&latex);
+    assert_eq!(h2.app.editor.latex(), "\\[\nx^{2}\n\\]");
+
+    // An empty equation cannot be handed back.
+    let saved = Arc::new(AtomicBool::new(false));
+    let (session, _) = Session::open(&dir.join("empty.png"), saved.clone()).expect("open");
+    let mut h = Harness::new("");
+    h.app.session = Some(session);
+    h.app.finish_session(&ctx);
+    h.settle();
+    assert!(!saved.load(Ordering::SeqCst) && h.app.status.starts_with("Cannot finish"), "{}", h.app.status);
+    let _ = std::fs::remove_dir_all(&dir);
+}

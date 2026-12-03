@@ -1,0 +1,247 @@
+//! miktexit-render: typesets formulas with MiKTeX.
+//!
+//! The pipeline is `latex` (DVI) followed by `dvisvgm`, which crops each page
+//! to its ink. Glyphs are converted to outlines so the SVG does not depend
+//! on installed fonts.
+
+use std::fmt;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Packages loaded for every formula. Order matters: amsmath first.
+pub const DEFAULT_PACKAGES: &[&str] =
+    &["amsmath", "amssymb", "mathtools", "mathrsfs", "cancel", "xcolor", "bm"];
+
+#[derive(Debug)]
+pub enum RenderError {
+    /// A required program is missing or is not MiKTeX's.
+    Tool(String),
+    /// LaTeX reported errors; holds the relevant lines of the log.
+    Latex(String),
+    /// Converting the DVI failed.
+    Convert(String),
+    Io(std::io::Error),
+}
+
+impl fmt::Display for RenderError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            RenderError::Tool(m) => write!(f, "{m}"),
+            RenderError::Latex(m) => write!(f, "LaTeX error:\n{m}"),
+            RenderError::Convert(m) => write!(f, "conversion failed:\n{m}"),
+            RenderError::Io(e) => write!(f, "{e}"),
+        }
+    }
+}
+
+impl std::error::Error for RenderError {}
+
+impl From<std::io::Error> for RenderError {
+    fn from(e: std::io::Error) -> Self {
+        RenderError::Io(e)
+    }
+}
+
+pub mod export;
+pub mod source;
+pub mod typesetter;
+pub use export::{export, rasterize, scale_svg, Format};
+pub use typesetter::{MikTex, Typesetter};
+
+/// One typeset formula.
+#[derive(Debug, Clone)]
+pub struct Rendered {
+    /// Cropped to the ink, glyphs as outlines.
+    pub svg: String,
+    /// The DVI file LaTeX produced (for the whole run).
+    pub dvi: Vec<u8>,
+    /// The complete LaTeX document that was typeset.
+    pub tex: String,
+    /// The formula itself, with its math delimiters, as it was given.
+    pub formula: String,
+}
+
+/// Settings for a render run.
+#[derive(Debug, Clone)]
+pub struct Options {
+    pub packages: Vec<String>,
+    /// Extra preamble lines (user macros and the like).
+    pub preamble: String,
+    /// Margin around the ink, in TeX points.
+    pub margin_pt: f32,
+    /// Stop at the first LaTeX error instead of producing partial output.
+    pub strict: bool,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Options {
+            packages: DEFAULT_PACKAGES.iter().map(|s| s.to_string()).collect(),
+            preamble: String::new(),
+            margin_pt: 1.0,
+            strict: true,
+        }
+    }
+}
+
+/// Builds the LaTeX document: one page per formula. Each formula must carry
+/// its own math delimiters (`\[...\]`, `$...$` or an environment).
+pub fn document(formulas: &[String], opts: &Options) -> String {
+    let mut doc = String::from("\\documentclass{article}\n");
+    for p in &opts.packages {
+        doc.push_str(&format!("\\usepackage{{{p}}}\n"));
+    }
+    doc.push_str("\\pagestyle{empty}\n\\setlength{\\parindent}{0pt}\n");
+    doc.push_str(&opts.preamble);
+    doc.push_str("\n\\begin{document}\n");
+    for (i, f) in formulas.iter().enumerate() {
+        if i > 0 {
+            doc.push_str("\\newpage\n");
+        }
+        // \mbox{} keeps a page from being dropped if the formula fails.
+        doc.push_str(&format!("\\mbox{{}}{f}\n"));
+    }
+    doc.push_str("\\end{document}\n");
+    doc
+}
+
+/// Checks that `latex` on PATH belongs to MiKTeX and returns its banner.
+pub fn miktex_version() -> Result<String, RenderError> {
+    let out = run(Command::new("latex").arg("--version"))
+        .map_err(|_| RenderError::Tool("`latex` was not found on PATH. miktexit needs MiKTeX.".into()))?;
+    let banner = String::from_utf8_lossy(&out.stdout).lines().next().unwrap_or("").to_string();
+    if banner.contains("MiKTeX") {
+        Ok(banner)
+    } else {
+        Err(RenderError::Tool(format!("`latex` on PATH is not MiKTeX's (found: {banner})")))
+    }
+}
+
+/// Typesets one formula and returns its cropped SVG.
+pub fn render(formula: &str, opts: &Options) -> Result<Rendered, RenderError> {
+    let mut all = render_many(&[formula.to_string()], opts)?;
+    all.pop().flatten().ok_or_else(|| RenderError::Convert("no output page".into()))
+}
+
+/// Typesets several formulas in a single LaTeX run. The result has one entry
+/// per formula; an entry is `None` if that page produced no ink.
+pub fn render_many(formulas: &[String], opts: &Options) -> Result<Vec<Option<Rendered>>, RenderError> {
+    let dir = WorkDir::new()?;
+    let tex = document(formulas, opts);
+    fs::write(dir.path.join("eq.tex"), &tex)?;
+
+    let mut latex = Command::new("latex");
+    latex.current_dir(&dir.path).args(["-interaction=nonstopmode", "-no-shell-escape"]);
+    if opts.strict {
+        latex.arg("-halt-on-error");
+    }
+    latex.arg("eq.tex");
+    let out = run(&mut latex)
+        .map_err(|_| RenderError::Tool("`latex` was not found on PATH. miktexit needs MiKTeX.".into()))?;
+
+    let log = fs::read_to_string(dir.path.join("eq.log"))
+        .unwrap_or_else(|_| String::from_utf8_lossy(&out.stdout).into_owned());
+    let dvi = dir.path.join("eq.dvi");
+    if (opts.strict && !out.status.success()) || !dvi.exists() {
+        return Err(RenderError::Latex(log_errors(&log)));
+    }
+
+    let mut dvisvgm = Command::new("dvisvgm");
+    dvisvgm.current_dir(&dir.path).args([
+        "--no-fonts",
+        "--exact-bbox",
+        &format!("--bbox={}pt", opts.margin_pt),
+        "--page=1-",
+        "--output=page-%p.svg",
+        "eq.dvi",
+    ]);
+    let out = run(&mut dvisvgm)
+        .map_err(|_| RenderError::Tool("`dvisvgm` was not found on PATH (it ships with MiKTeX).".into()))?;
+    if !out.status.success() {
+        return Err(RenderError::Convert(String::from_utf8_lossy(&out.stderr).into_owned()));
+    }
+
+    let dvi_bytes = fs::read(&dvi)?;
+    // dvisvgm zero-pads the page number to the width of the page count.
+    let mut pages: Vec<Option<Rendered>> = vec![None; formulas.len()];
+    for entry in fs::read_dir(&dir.path)? {
+        let path = entry?.path();
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else { continue };
+        let Some(num) = name.strip_prefix("page-").and_then(|n| n.strip_suffix(".svg")) else { continue };
+        if let Ok(n) = num.parse::<usize>() {
+            if (1..=pages.len()).contains(&n) {
+                pages[n - 1] = Some(Rendered {
+                    svg: fs::read_to_string(&path)?,
+                    dvi: dvi_bytes.clone(),
+                    tex: tex.clone(),
+                    formula: formulas[n - 1].clone(),
+                });
+            }
+        }
+    }
+    Ok(pages)
+}
+
+/// Extracts the error messages (lines starting with `!`) and their context
+/// from a LaTeX log.
+pub fn log_errors(log: &str) -> String {
+    let lines: Vec<&str> = log.lines().collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < lines.len() {
+        if lines[i].starts_with('!') {
+            out.push(lines[i].to_string());
+            // The `l.<n> ...` line shows where it happened.
+            for l in lines.iter().skip(i + 1).take(8) {
+                if l.starts_with("l.") {
+                    out.push(l.to_string());
+                    break;
+                }
+            }
+        }
+        i += 1;
+    }
+    if out.is_empty() {
+        lines.iter().rev().take(15).rev().map(|s| s.to_string()).collect::<Vec<_>>().join("\n")
+    } else {
+        out.join("\n")
+    }
+}
+
+pub(crate) fn run(cmd: &mut Command) -> std::io::Result<Output> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // CREATE_NO_WINDOW: no console flashes up from a GUI app.
+        cmd.creation_flags(0x0800_0000);
+    }
+    cmd.output()
+}
+
+/// A private temporary directory, removed when dropped.
+pub(crate) struct WorkDir {
+    pub(crate) path: PathBuf,
+}
+
+impl WorkDir {
+    pub(crate) fn new() -> std::io::Result<Self> {
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!("miktexit-{}-{n}", std::process::id()));
+        fs::create_dir_all(&path)?;
+        Ok(WorkDir { path })
+    }
+}
+
+impl Drop for WorkDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.path);
+    }
+}
+
+/// Writes an SVG to `path`.
+pub fn save_svg(rendered: &Rendered, path: &Path) -> std::io::Result<()> {
+    fs::write(path, &rendered.svg)
+}

@@ -1,0 +1,272 @@
+//! The side panels: symbols, history and the typeset preview.
+
+use super::*;
+
+impl App {
+
+    /// Header of a side panel: its title and a close button. Returns false
+    /// when it was closed.
+    pub(super) fn panel_header(ui: &mut egui::Ui, title: &str) -> bool {
+        let mut open = true;
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.strong(title);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.add(egui::Button::new("×").frame(false)).on_hover_text("Close this panel").clicked() {
+                    open = false;
+                }
+            });
+        });
+        open
+    }
+
+    pub(super) fn symbols_panel(&mut self, ui: &mut egui::Ui) {
+        if !Self::panel_header(ui, "Symbols") {
+            self.settings.symbols = false;
+            self.focus_canvas = true;
+        }
+        let search = ui.add(
+            egui::TextEdit::singleline(&mut self.symbol_search).hint_text("Find a symbol…").desired_width(f32::INFINITY),
+        );
+        let query = self.symbol_search.trim().trim_start_matches('\\').to_lowercase();
+        let is_arrow = |c: char| matches!(c as u32, 0x2190..=0x21FF | 0x27F5..=0x27FF);
+        let is_greek = |c: char| matches!(c as u32, 0x0370..=0x03FF);
+        let section_of = |s: &symbols::Symbol| match s.class {
+            _ if is_greek(s.ch) => 0,
+            Class::Bin => 1,
+            Class::Rel if is_arrow(s.ch) => 3,
+            Class::Rel => 2,
+            Class::Op => 4,
+            _ => 5,
+        };
+        let usable = |s: &symbols::Symbol| {
+            s.name.chars().all(|c| c.is_ascii_alphabetic())
+                && self.font.as_ref().is_ok_and(|f| f.glyph_id(s.ch).is_some())
+        };
+        let cell = |ui: &mut egui::Ui, s: &symbols::Symbol| {
+            let button = egui::Button::new(egui::RichText::new(s.ch.to_string()).size(18.0))
+                .frame(false)
+                .min_size(Vec2::new(30.0, 30.0));
+            ui.add(button).on_hover_text(format!("\\{}", s.name)).clicked()
+        };
+        let mut chosen: Option<&'static str> = None;
+
+        egui::ScrollArea::vertical().id_salt("symbols").auto_shrink([false, false]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing = Vec2::new(2.0, 2.0);
+            if !query.is_empty() {
+                // One flat grid of matches while searching.
+                let mut first = None;
+                let mut shown = 0;
+                ui.horizontal_wrapped(|ui| {
+                    for s in symbols::SYMBOLS.iter().filter(|s| usable(s) && s.name.to_lowercase().contains(&query)) {
+                        first.get_or_insert(s.name);
+                        shown += 1;
+                        if cell(ui, s) {
+                            chosen = Some(s.name);
+                        }
+                    }
+                });
+                if shown == 0 {
+                    ui.weak("No symbol with that name.");
+                }
+                // Enter inserts the first match.
+                if search.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+                    chosen = chosen.or(first);
+                }
+                return;
+            }
+            if !self.settings.recent.is_empty() {
+                ui.weak("Recent");
+                ui.horizontal_wrapped(|ui| {
+                    for s in self.settings.recent.iter().filter_map(|n| symbols::lookup(n)) {
+                        if cell(ui, s) {
+                            chosen = Some(s.name);
+                        }
+                    }
+                });
+                ui.add_space(4.0);
+            }
+            for (i, title) in SECTIONS.iter().enumerate() {
+                egui::CollapsingHeader::new(*title).default_open(i == 0).show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = Vec2::new(2.0, 2.0);
+                        if i == 6 {
+                            for (name, _) in symbols::FUNCTIONS {
+                                if ui.add(egui::Button::new(*name).frame(false)).clicked() {
+                                    chosen = Some(name);
+                                }
+                            }
+                            return;
+                        }
+                        for s in symbols::SYMBOLS.iter().filter(|s| usable(s) && section_of(s) == i) {
+                            if cell(ui, s) {
+                                chosen = Some(s.name);
+                            }
+                        }
+                    });
+                });
+            }
+        });
+        if let Some(name) = chosen {
+            self.insert_symbol(name);
+        }
+    }
+
+    /// A small picture of a formula for the history list.
+    pub(super) fn thumbnail(&mut self, ctx: &egui::Context, latex: &str) -> Option<egui::TextureHandle> {
+        let dark = ctx.style().visuals.dark_mode;
+        let key = (latex.to_string(), dark);
+        if let Some(t) = self.thumbs.get(&key) {
+            return Some(t.clone());
+        }
+        let font = self.font.as_ref().ok()?;
+        if self.thumbs.len() > 400 {
+            self.thumbs.clear();
+        }
+        let ppp = ctx.pixels_per_point();
+        let layout = Engine::new(font, (15.0 * ppp).round()).layout(&parse_formula(latex).value);
+        let palette = if dark { Palette::DARK } else { Palette::LIGHT };
+        let (pixmap, _, _) = raster::render(&layout, font, 2.0, &palette, None);
+        let image =
+            egui::ColorImage::from_rgba_premultiplied([pixmap.width() as usize, pixmap.height() as usize], pixmap.data());
+        let texture = ctx.load_texture("thumb", image, egui::TextureOptions::LINEAR);
+        self.thumbs.insert(key, texture.clone());
+        Some(texture)
+    }
+
+    pub(super) fn history_panel(&mut self, ui: &mut egui::Ui) {
+        if !Self::panel_header(ui, "History") {
+            self.settings.history = false;
+            self.focus_canvas = true;
+        }
+        ui.add(
+            egui::TextEdit::singleline(&mut self.history_search)
+                .hint_text("Search the LaTeX…")
+                .desired_width(f32::INFINITY),
+        );
+        if self.history.is_empty() {
+            ui.add_space(8.0);
+            ui.weak("Equations you copy or save appear here, and so does the one you leave when you start a new one.");
+            return;
+        }
+        let query = self.history_search.trim().to_lowercase();
+        let entries: Vec<(usize, history::Entry)> = self
+            .history
+            .entries()
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| query.is_empty() || e.latex.to_lowercase().contains(&query))
+            .map(|(i, e)| (i, e.clone()))
+            .collect();
+        let ppp = ui.ctx().pixels_per_point();
+        let mut load = None;
+        let mut remove = None;
+        let footer = 30.0;
+        let height = (ui.available_height() - footer).max(60.0);
+        egui::ScrollArea::vertical().id_salt("history").max_height(height).auto_shrink([false, false]).show(ui, |ui| {
+            if entries.is_empty() {
+                ui.weak("Nothing matches.");
+            }
+            for (index, entry) in &entries {
+                let texture = self.thumbnail(ui.ctx(), &entry.latex);
+                let width = ui.available_width();
+                let image = texture.as_ref().map(|t| t.size_vec2() / ppp).unwrap_or(Vec2::new(40.0, 20.0));
+                let fit = ((width - 16.0) / image.x).min(44.0 / image.y).min(1.0);
+                let image = image * fit;
+                let row_h = image.y + 26.0;
+                let (rect, response) = ui.allocate_exact_size(Vec2::new(width, row_h), Sense::click());
+                let hovered = response.hovered();
+                if hovered {
+                    ui.painter().rect_filled(rect, 6.0, ui.visuals().widgets.hovered.weak_bg_fill);
+                }
+                if let Some(t) = &texture {
+                    ui.painter().image(
+                        t.id(),
+                        Rect::from_min_size(rect.min + Vec2::new(8.0, 6.0), image),
+                        Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                        Color32::WHITE,
+                    );
+                }
+                ui.painter().text(
+                    rect.left_bottom() + Vec2::new(8.0, -4.0),
+                    egui::Align2::LEFT_BOTTOM,
+                    history::age(entry.time),
+                    egui::FontId::proportional(11.0),
+                    ui.visuals().weak_text_color(),
+                );
+                if hovered {
+                    let x = Rect::from_min_size(rect.right_top() + Vec2::new(-24.0, 4.0), Vec2::splat(20.0));
+                    if ui.put(x, egui::Button::new("×").frame(false)).on_hover_text("Remove from history").clicked() {
+                        remove = Some(*index);
+                    }
+                }
+                if response.on_hover_text(entry.latex.trim()).clicked() && remove.is_none() {
+                    load = Some(entry.latex.clone());
+                }
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.weak(format!("{} equations", self.history.entries().len()));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.menu_button("Clear…", |ui| {
+                    ui.label("Remove every equation from the history?");
+                    if ui.button("Clear history").clicked() {
+                        self.history.clear();
+                        ui.close_menu();
+                    }
+                });
+            });
+        });
+        if let Some(i) = remove {
+            self.history.remove(i);
+        } else if let Some(latex) = load {
+            self.load_from_history(&latex);
+        }
+    }
+
+    pub(super) fn preview_panel(&mut self, ui: &mut egui::Ui) {
+        if !Self::panel_header(ui, "Typeset by MiKTeX") {
+            self.settings.preview = false;
+            self.focus_canvas = true;
+        }
+        // Always on white paper: that is what is copied and saved.
+        let rect = ui.available_rect_before_wrap();
+        let border = ui.visuals().widgets.noninteractive.bg_stroke.color;
+        ui.painter().rect(rect.shrink(0.5), 8.0, Color32::WHITE, Stroke::new(1.0_f32, border));
+        let inner = rect.shrink(10.0);
+        match self.preview.state() {
+            PreviewState::Idle => {
+                ui.painter().text(
+                    inner.center(),
+                    egui::Align2::CENTER_CENTER,
+                    "The typeset equation appears here.",
+                    egui::FontId::proportional(13.0),
+                    Color32::from_gray(150),
+                );
+            }
+            PreviewState::Working => {
+                ui.put(Rect::from_center_size(inner.center(), Vec2::splat(22.0)), egui::Spinner::new().color(ACCENT));
+            }
+            PreviewState::Failed(message) => {
+                let message = message.clone();
+                ui.allocate_new_ui(egui::UiBuilder::new().max_rect(inner), |ui| {
+                    egui::ScrollArea::both().id_salt("error").show(ui, |ui| {
+                        ui.label(egui::RichText::new(message).monospace().color(Color32::from_rgb(190, 40, 40)));
+                    });
+                });
+            }
+            PreviewState::Ready { texture, stale } => {
+                let natural = texture.size_vec2() / ui.ctx().pixels_per_point();
+                let fit = (inner.width() / natural.x).min(inner.height() / natural.y).min(1.0);
+                let tint = if *stale { Color32::from_white_alpha(90) } else { Color32::WHITE };
+                ui.painter().image(
+                    texture.id(),
+                    Rect::from_center_size(inner.center(), natural * fit),
+                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                    tint,
+                );
+            }
+        }
+        ui.allocate_rect(rect, Sense::hover());
+    }
+}

@@ -1,0 +1,10 @@
+[package]
+name = "miktexit-embed"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Put miktexit equations into another application: LaTeX in, a sized picture out, and the LaTeX back from the picture"
+
+[dependencies]
+miktexit-core = { path = "../core" }
+miktexit-render = { path = "../render" }

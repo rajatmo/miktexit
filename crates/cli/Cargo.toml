@@ -1,0 +1,9 @@
+[package]
+name = "miktexit-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Command-line face of miktexit for scripts and host applications"
+
+[dependencies]
+miktexit-embed = { path = "../embed" }
