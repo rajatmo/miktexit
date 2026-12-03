@@ -32,7 +32,7 @@ fn delimiters_are_added_only_when_missing() {
 
 #[test]
 fn a_picture_has_a_size_and_its_source() {
-    for format in [Format::Svg, Format::Png, Format::Jpeg] {
+    for format in [Format::Svg, Format::Png, Format::Jpeg, Format::Pdf] {
         let options = PictureOptions { format, font_pt: 30.0, dpi: 144.0, ..Default::default() };
         let made = picture(&fake, "a+b", &options).expect("picture");
         // Three times LaTeX's 10 pt.
@@ -45,9 +45,8 @@ fn a_picture_has_a_size_and_its_source() {
     let png = picture(&fake, "a", &PictureOptions { format: Format::Png, font_pt: 30.0, dpi: 144.0, ..Default::default() })
         .expect("png");
     assert_eq!(&png.bytes[16..24], &[0, 0, 0, 240, 0, 0, 0, 72]);
-    // PDF is made, but cannot be reopened.
-    let pdf = picture(&fake, "a", &PictureOptions { format: Format::Pdf, ..Default::default() }).expect("pdf");
-    assert!(pdf.bytes.starts_with(b"%PDF") && source(&pdf.bytes).is_none() && !keeps_source(Format::Pdf));
+    // EPS is LaTeX's picture only: it cannot be reopened.
+    assert!(!keeps_source(Format::Eps) && !keeps_source(Format::Dvi));
 }
 
 #[test]
@@ -63,7 +62,7 @@ fn errors_come_back_as_values() {
 #[ignore = "needs MiKTeX"]
 fn miktex_round_trip() {
     let latex = "\\begin{align*}\na&=b+c\\\\\n\\int_0^1 x\\,dx&=\\tfrac12\n\\end{align*}";
-    for format in [Format::Svg, Format::Png] {
+    for format in [Format::Svg, Format::Png, Format::Pdf] {
         let options = PictureOptions { format, font_pt: 24.0, ..Default::default() };
         let made = picture(&MikTex, latex, &options).expect("typeset");
         println!("{format:?}: {} bytes, {:.1} x {:.1} pt", made.bytes.len(), made.width_pt, made.height_pt);

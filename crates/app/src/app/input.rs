@@ -120,6 +120,7 @@ impl App {
             Key::C if ctrl && shift => self.copy_as(Format::Svg),
             Key::S if ctrl => self.save_as(Format::Pdf),
             Key::N if ctrl => self.new_formula(),
+            Key::O if ctrl => self.open_dialog(),
             Key::H if ctrl => self.settings.history = !self.settings.history,
             Key::Plus | Key::Equals if ctrl => self.settings.set_zoom(self.settings.zoom * 1.15),
             Key::Minus if ctrl => self.settings.set_zoom(self.settings.zoom / 1.15),

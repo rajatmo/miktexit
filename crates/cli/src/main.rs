@@ -14,6 +14,9 @@ miktexit-cli: typeset LaTeX equations with MiKTeX or TeX Live
       --dpi N          resolution of image formats (default 300)
       --inline         set a formula without delimiters as $...$, not \\[...\\]
       --preamble FILE  LaTeX to put in the preamble: macros and packages
+      --color RRGGBB   colour of the formula (default black)
+      --background RRGGBB
+                       colour behind it (default transparent)
       --json           describe the result as JSON instead of 'WIDTH HEIGHT'
       Prints the size at which to place the picture, in points.
 
@@ -42,6 +45,17 @@ struct Args(std::vec::IntoIter<String>);
 impl Args {
     fn value(&mut self, flag: &str) -> Result<String, Failure> {
         self.0.next().ok_or_else(|| usage(format!("{flag} needs a value")))
+    }
+
+    /// `RRGGBB`, with or without a leading `#`.
+    fn colour(&mut self, flag: &str) -> Result<[u8; 3], Failure> {
+        let text = self.value(flag)?;
+        let hex = text.trim_start_matches('#');
+        let part = |i: usize| hex.get(i..i + 2).and_then(|h| u8::from_str_radix(h, 16).ok());
+        match (hex.len(), part(0), part(2), part(4)) {
+            (6, Some(r), Some(g), Some(b)) => Ok([r, g, b]),
+            _ => Err(usage(format!("{flag}: '{text}' is not a colour like c81e1e"))),
+        }
     }
 
     fn number(&mut self, flag: &str) -> Result<f32, Failure> {
@@ -101,6 +115,8 @@ fn render(mut args: Args) -> Result<(), Failure> {
                 let path = args.value("--preamble")?;
                 options.tex.preamble = std::fs::read_to_string(&path).map_err(|e| file_error("read", &path, e))?;
             }
+            "--color" | "--colour" => options.tex.color = Some(args.colour(&arg)?),
+            "--background" => options.tex.background = Some(args.colour(&arg)?),
             "--json" => json = true,
             _ if literal.is_none() => literal = Some(arg),
             _ => return Err(usage(format!("unexpected argument '{arg}'"))),

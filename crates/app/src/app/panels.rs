@@ -231,10 +231,17 @@ impl App {
             self.settings.preview = false;
             self.focus_canvas = true;
         }
-        // Always on white paper: that is what is copied and saved.
+        // On white paper, as it will mostly be pasted; on dark paper when
+        // the equation itself is light and has no background of its own,
+        // or it could not be seen.
+        let light = |[r, g, b]: [u8; 3]| 0.299 * r as f32 + 0.587 * g as f32 + 0.114 * b as f32 > 150.0;
+        let paper = match (self.settings.color, self.settings.background) {
+            (Some(colour), None) if light(colour) => Color32::from_rgb(38, 40, 46),
+            _ => Color32::WHITE,
+        };
         let rect = ui.available_rect_before_wrap();
         let border = ui.visuals().widgets.noninteractive.bg_stroke.color;
-        ui.painter().rect(rect.shrink(0.5), 8.0, Color32::WHITE, Stroke::new(1.0_f32, border));
+        ui.painter().rect(rect.shrink(0.5), 8.0, paper, Stroke::new(1.0_f32, border));
         let inner = rect.shrink(10.0);
         match self.preview.state() {
             PreviewState::Idle => {

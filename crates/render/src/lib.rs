@@ -47,7 +47,7 @@ impl From<std::io::Error> for RenderError {
 pub mod export;
 pub mod source;
 pub mod typesetter;
-pub use export::{export, rasterize, scale_svg, Format};
+pub use export::{export, rasterize, scale_svg, with_background, Format};
 pub use typesetter::{MikTex, Typesetter};
 
 /// One typeset formula.
@@ -66,7 +66,7 @@ pub struct Rendered {
 }
 
 /// Settings for a render run.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Options {
     pub packages: Vec<String>,
     /// Extra preamble lines (user macros and the like).
@@ -75,6 +75,11 @@ pub struct Options {
     pub margin_pt: f32,
     /// Stop at the first LaTeX error instead of producing partial output.
     pub strict: bool,
+    /// Colour of the formula as red, green, blue; black when `None`. Needs
+    /// the `xcolor` package, which is among the defaults.
+    pub color: Option<[u8; 3]>,
+    /// Colour behind the formula; transparent when `None`.
+    pub background: Option<[u8; 3]>,
 }
 
 impl Default for Options {
@@ -84,6 +89,8 @@ impl Default for Options {
             preamble: String::new(),
             margin_pt: 1.0,
             strict: true,
+            color: None,
+            background: None,
         }
     }
 }
@@ -98,6 +105,9 @@ pub fn document(formulas: &[String], opts: &Options) -> String {
     doc.push_str("\\pagestyle{empty}\n\\setlength{\\parindent}{0pt}\n");
     doc.push_str(&opts.preamble);
     doc.push_str("\n\\begin{document}\n");
+    if let Some([r, g, b]) = opts.color {
+        doc.push_str(&format!("\\color[RGB]{{{r},{g},{b}}}\n"));
+    }
     for (i, f) in formulas.iter().enumerate() {
         if i > 0 {
             doc.push_str("\\newpage\n");
@@ -188,7 +198,10 @@ pub fn render_many(formulas: &[String], opts: &Options) -> Result<Vec<Option<Ren
         if let Ok(n) = num.parse::<usize>() {
             if (1..=pages.len()).contains(&n) {
                 pages[n - 1] = Some(Rendered {
-                    svg: fs::read_to_string(&path)?,
+                    svg: match opts.background {
+                        Some(colour) => export::with_background(&fs::read_to_string(&path)?, colour),
+                        None => fs::read_to_string(&path)?,
+                    },
                     dvi: dvi_bytes.clone(),
                     tex: tex.clone(),
                     formula: formulas[n - 1].clone(),

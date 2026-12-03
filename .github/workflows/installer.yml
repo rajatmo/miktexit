@@ -37,8 +37,12 @@ jobs:
           dotnet tool install --global wix --version 5.0.2
           wix extension add --global WixToolset.UI.wixext/5.0.2
 
+      # Signed when the repository has the two secrets; otherwise not.
       - name: Build the installer
         shell: pwsh
+        env:
+          MIKTEXIT_SIGN_PFX_BASE64: ${{ secrets.SIGNING_PFX_BASE64 }}
+          MIKTEXIT_SIGN_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
         run: ./installer/build.ps1
 
       - uses: actions/upload-artifact@v4

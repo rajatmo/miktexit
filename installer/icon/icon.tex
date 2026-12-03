@@ -1,0 +1,32 @@
+% The miktexit icon: a sigma with a text cursor beside it, on a rounded
+% tile. Drawn on a 512 x 512 bp page; build.py turns it into the files
+% the programs and installers use.
+\documentclass[tikz,border=0pt]{standalone}
+\definecolor{tileTop}{HTML}{4C9DFF}
+\definecolor{tileBottom}{HTML}{5A3CD8}
+\definecolor{caret}{HTML}{B9ECFF}
+\begin{document}
+\begin{tikzpicture}[x=1bp, y=1bp]
+  \useasboundingbox (0,0) rectangle (512,512);
+
+  % The tile: a diagonal blue-to-violet blend with a soft highlight
+  % across the top.
+  \begin{scope}
+    \clip[rounded corners=116bp] (16,16) rectangle (496,496);
+    \shade[top color=tileTop, bottom color=tileBottom, shading angle=30]
+      (-60,-60) rectangle (572,572);
+    \fill[white, opacity=0.10] (256,640) ellipse [x radius=440, y radius=330];
+    \fill[black, opacity=0.06] (256,-150) ellipse [x radius=440, y radius=260];
+  \end{scope}
+
+  % The sigma, as one stroke with round ends, over its own soft shadow.
+  \newcommand{\sigmapath}{(319,372) -- (145,372) -- (243,256) -- (145,140) -- (319,140)}
+  \begin{scope}[line cap=round, line join=round]
+    \draw[black, opacity=0.16, line width=46bp, yshift=-9bp] \sigmapath;
+    \draw[white, line width=46bp] \sigmapath;
+    % The cursor of the editor.
+    \draw[black, opacity=0.16, line width=22bp, yshift=-9bp] (379,196) -- (379,316);
+    \draw[caret, line width=22bp] (379,196) -- (379,316);
+  \end{scope}
+\end{tikzpicture}
+\end{document}

@@ -65,4 +65,4 @@ One piece of text, three users, each taking only what it needs:
 - `core/src/editor.rs` (about 1,450 lines) still mixes cursor movement, selection, structural edits and the key-script runner. It is the next thing to split.
 - `layout/src/engine.rs` (about 1,390 lines) lays out every node kind in one file.
 - The window's parts are separate files but still methods on one `App` type that share its fields; they are not yet independent widgets.
-- `render::export` decides formats with a `match`, and PDF output carries no LaTeX.
+- `render::export` decides formats with a `match`.

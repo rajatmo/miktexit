@@ -10,6 +10,14 @@ impl App {
                     self.new_formula();
                     ui.close_menu();
                 }
+                if ui
+                    .add(egui::Button::new("Open…").shortcut_text("Ctrl+O"))
+                    .on_hover_text("Open the equation in a picture made by miktexit, or a LaTeX file.\nA file can also be dropped on the window.")
+                    .clicked()
+                {
+                    ui.close_menu();
+                    self.open_dialog();
+                }
                 ui.separator();
                 if ui.add(egui::Button::new("Save as PDF…").shortcut_text("Ctrl+S")).clicked() {
                     ui.close_menu();

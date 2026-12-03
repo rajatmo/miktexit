@@ -9,6 +9,8 @@
 
 mod app;
 mod clipboard;
+#[cfg(not(windows))]
+mod desktop;
 mod history;
 mod keys;
 mod paths;
@@ -30,23 +32,24 @@ use std::time::Instant;
 /// What the command line asked for.
 ///
 /// ```text
-/// miktexit [LATEX]
+/// miktexit [LATEX | FILE]             FILE: a picture made by miktexit
 /// miktexit --edit FILE [--size PT]     edit a picture for another program
 /// miktexit --preamble FILE ...         use this preamble, in this window only
+/// miktexit --install-desktop-entry     Linux: add miktexit to the applications menu
+/// miktexit --remove-desktop-entry      Linux: take it out again
 /// ```
 ///
 /// `--keys SCRIPT`, `--finish` (press Done as soon as the equation is
 /// typeset), `--screenshot FILE.png`, `--bench-start` and
 /// `--show PANEL[,PANEL]` exist for automated testing of the window.
-/// `--write-icon FILE.png` writes the app icon, 256 pixels square, and
-/// exits; the installer's icon is made from it.
 #[derive(Default)]
 struct Launch {
     initial: String,
     edit: Option<PathBuf>,
     size: Option<f32>,
     preamble: Option<PathBuf>,
-    write_icon: Option<PathBuf>,
+    /// `Some(true)` to add the Linux menu entry, `Some(false)` to remove it.
+    desktop_entry: Option<bool>,
     keys: Option<String>,
     finish: bool,
     screenshot: Option<String>,
@@ -62,7 +65,8 @@ impl Launch {
                 "--edit" => launch.edit = args.next().map(PathBuf::from),
                 "--size" => launch.size = args.next().and_then(|v| v.parse().ok()),
                 "--preamble" => launch.preamble = args.next().map(PathBuf::from),
-                "--write-icon" => launch.write_icon = args.next().map(PathBuf::from),
+                "--install-desktop-entry" => launch.desktop_entry = Some(true),
+                "--remove-desktop-entry" => launch.desktop_entry = Some(false),
                 "--keys" => launch.keys = args.next(),
                 "--finish" => launch.finish = true,
                 "--screenshot" => launch.screenshot = args.next(),
@@ -152,15 +156,20 @@ fn main() -> eframe::Result<()> {
     };
 
     let font = MathFont::from_tex();
-    if let Some(file) = &launch.write_icon {
-        let written = font
-            .as_ref()
-            .map_err(|e| e.to_string())
-            .and_then(|f| app::icon_png(f, 256))
-            .and_then(|png| std::fs::write(file, png).map_err(|e| e.to_string()));
-        if let Err(message) = written {
-            eprintln!("miktexit: {}: {message}", file.display());
-            std::process::exit(1);
+    if let Some(install) = launch.desktop_entry {
+        #[cfg(not(windows))]
+        let done = if install { desktop::install() } else { desktop::remove() };
+        #[cfg(windows)]
+        let done: Result<String, String> = Err(format!(
+            "{} is for Linux; on Windows the installer adds the Start menu entry",
+            if install { "--install-desktop-entry" } else { "--remove-desktop-entry" }
+        ));
+        match done {
+            Ok(message) => println!("{message}"),
+            Err(message) => {
+                eprintln!("miktexit: {message}");
+                std::process::exit(1);
+            }
         }
         return Ok(());
     }
@@ -168,15 +177,22 @@ fn main() -> eframe::Result<()> {
         .with_inner_size([840.0, 540.0])
         .with_min_inner_size([520.0, 340.0])
         .with_title(title);
-    if let Ok(f) = &font {
-        viewport = viewport.with_icon(app::window_icon(f));
+    if let Some(icon) = app::window_icon() {
+        viewport = viewport.with_icon(icon);
     }
     let options = eframe::NativeOptions { viewport, ..Default::default() };
     eframe::run_native(
         "miktexit",
         options,
         Box::new(move |cc| {
-            let mut app = App::new(&cc.egui_ctx, font, &launch.initial, started, launch.services());
+            // A file named on the command line is opened, as when a
+            // picture is dropped on the program's icon.
+            let file = Some(PathBuf::from(&launch.initial)).filter(|p| !launch.initial.is_empty() && p.is_file());
+            let initial = if file.is_some() { "" } else { launch.initial.as_str() };
+            let mut app = App::new(&cc.egui_ctx, font, initial, started, launch.services());
+            if let Some(file) = &file {
+                app.open_file(file);
+            }
             launch.configure(&mut app);
             if let Some(session) = session {
                 app = app.with_session(session);

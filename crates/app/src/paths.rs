@@ -21,6 +21,12 @@ pub fn config_dir() -> Option<PathBuf> {
     base.map(|d| d.join("miktexit"))
 }
 
+/// Where a Linux desktop keeps a user's own data: menu entries, icons.
+#[cfg(not(windows))]
+pub fn data_home() -> Option<PathBuf> {
+    var("XDG_DATA_HOME").or_else(|| var("HOME").map(|h| h.join(".local").join("share")))
+}
+
 /// The folder for what the user made: the history.
 pub fn data_dir() -> Option<PathBuf> {
     let base = if cfg!(windows) {

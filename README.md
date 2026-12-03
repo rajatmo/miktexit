@@ -16,7 +16,7 @@ The design decisions are in [docs/ui-plan.md](docs/ui-plan.md), the code structu
 
 ## Using it from another program
 
-Exported SVG, PNG and JPEG pictures carry their LaTeX, so they can be opened again as equations. Other programs can use miktexit in three ways, described in [docs/integration.md](docs/integration.md):
+Exported PDF, SVG, PNG and JPEG pictures carry their LaTeX, so they can be opened again as equations. Other programs can use miktexit in three ways, described in [docs/integration.md](docs/integration.md):
 
 ```powershell
 miktexit-cli render "E=mc^2" --out eq.png --size 32
@@ -82,10 +82,22 @@ sh installer/appimage/build.sh
 builds `dist/miktexit-<version>-x86_64.AppImage` (the script's header says where to get `appimagetool`). It holds the two programs and does not bundle TeX. Run it to open the editor; `--cli` as the first argument runs `miktexit-cli`:
 
 ```sh
-./miktexit-0.1.0-x86_64.AppImage --cli render 'E=mc^2' --out eq.png
+./miktexit-0.2.0-x86_64.AppImage --cli render 'E=mc^2' --out eq.png
 ```
 
-Both are built by GitHub Actions on every push, and published as a release when a tag `v<version>` is pushed.
+An AppImage is a single file, so nothing adds it to the applications menu. It can do that itself, and undo it:
+
+```sh
+./miktexit-0.2.0-x86_64.AppImage --install-desktop-entry
+```
+
+```sh
+./miktexit-0.2.0-x86_64.AppImage --remove-desktop-entry
+```
+
+Both are built by GitHub Actions on every push, and published as a release when a tag `v<version>` is pushed. The MSI is signed there when the repository has the secrets `SIGNING_PFX_BASE64` and `SIGNING_PASSWORD`.
+
+The icon is drawn in TikZ, in `installer/icon/icon.tex`; `python installer/icon/build.py` remakes the icon files from it.
 
 ### Differences on Linux
 
@@ -124,7 +136,7 @@ After Alt+M the app shows what each following key does. Backspace on a whole str
 
 - The editor reads the definitions. A macro with arguments becomes a structure with a cell for each (`\norm` then Space puts the cursor inside the bars), it is drawn as what it expands to, and it is offered when completing a command name.
 - Understood: `\newcommand`, `\renewcommand`, `\providecommand`, `\def` with plain `#1#2` parameters, `\DeclareMathOperator` and `\DeclarePairedDelimiter`. Everything else is passed to LaTeX untouched.
-- Exported SVG, PNG and JPEG pictures carry the preamble along with the equation.
+- Exported PDF, SVG, PNG and JPEG pictures carry the preamble along with the equation.
 - `miktexit --preamble FILE` uses a preamble for that window only.
 
 ## Copy and save
@@ -137,7 +149,18 @@ After Alt+M the app shows what each following key does. Backspace on a whole str
 - A copy carries fallbacks: SVG also puts a PNG and a bitmap on the clipboard, so it pastes into programs that do not take SVG.
 - PDF, EPS and DVI are copied as a file, which pastes into Explorer, mail and office programs.
 - Every format is cropped to the equation. In the save dialog the file type follows the extension.
+- **Colour** and **Background**, beside the size, set the colour of the equation and of what is behind it. Off means black on transparent. They apply to every format and are remembered; the editor itself keeps the window's colours.
 - Copies and saves are enlarged from LaTeX's 10 pt to the **Size** set above the result (36 pt by default, which suits slides). Images are 300 dpi and record that, so they come out the same physical size as the vector formats.
+
+### Opening an equation again
+
+PDF, SVG, PNG and JPEG files made by miktexit hold their LaTeX and preamble. To get the equation back:
+
+- **File › Open…** (Ctrl+O), or
+- drop the file on the window, or
+- name it on the command line: `miktexit eq.pdf`.
+
+The equation that was on screen goes to the history, and Ctrl+Z brings it back. A `.tex` or `.txt` file holding a formula opens the same way. The colours a picture was made with are not stored in it.
 
 The typesetting uses the `article` class and crops to the ink with `dvisvgm`. The `standalone` class is not used: it crops inline and `\[...\]` formulas tightly, but leaves `align` and similar environments at full line width.
 
@@ -177,11 +200,11 @@ The window can be driven for testing: `--keys "<script>"` types into the editor 
 
 ## Not done yet
 
-- Colour, vertical lines in arrays
+- Vertical lines in arrays
 - Macros with delimited parameters (`\def\x(#1){…}`), `\let`, and new environments; commands that come from a package in the preamble are typeset correctly but shown in red in the editor
-- Drag-out, EMF export, LaTeX inside PDF output, opening a picture by dropping it on the window
+- Dragging the result out of the window into another program; EMF export
 - C interface for programs not written in Rust; plug-ins for particular office suites
-- An icon inside `miktexit.exe` itself (the Start menu entry and the window have one), a signed installer
+- A signed installer: the build signs when given a certificate (see `installer/build.ps1`), but there is no certificate yet
 
 ## Licence
 

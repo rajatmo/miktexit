@@ -73,6 +73,22 @@ impl App {
             ui.add(egui::DragValue::new(&mut self.settings.export_pt).range(6.0..=144.0).speed(0.5).suffix(" pt")).on_hover_text(
                 "Font size of copied and saved equations.\n36 pt suits slides; 10 to 12 pt matches document text.",
             );
+            ui.add_space(10.0);
+            Self::colour_control(
+                ui,
+                "Colour",
+                "Colour of the copied and saved equation. Off: black.",
+                &mut self.settings.color,
+                [ACCENT.r(), ACCENT.g(), ACCENT.b()],
+            );
+            ui.add_space(6.0);
+            Self::colour_control(
+                ui,
+                "Background",
+                "Colour behind the copied and saved equation. Off: transparent.",
+                &mut self.settings.background,
+                [255, 255, 255],
+            );
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
@@ -107,6 +123,18 @@ impl App {
                 }
             });
         });
+    }
+
+    /// A tick box that switches a colour on, with its swatch beside it
+    /// while it is on. `initial` is the colour it starts with.
+    fn colour_control(ui: &mut egui::Ui, label: &str, tip: &str, colour: &mut Option<[u8; 3]>, initial: [u8; 3]) {
+        let mut on = colour.is_some();
+        if ui.checkbox(&mut on, label).on_hover_text(tip).changed() {
+            *colour = on.then_some(initial);
+        }
+        if let Some(rgb) = colour {
+            ui.color_edit_button_srgb(rgb).on_hover_text(tip);
+        }
     }
 
     pub(super) fn status_bar(&mut self, ui: &mut egui::Ui) {

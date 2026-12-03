@@ -96,3 +96,54 @@ fn scaled_output_has_the_requested_size() {
     let jpg = export(&big, Format::Jpeg, scale).expect("jpeg");
     assert_eq!((jpg[13], u16::from_be_bytes([jpg[14], jpg[15]])), (1, 300));
 }
+
+/// A PDF carries its LaTeX and is still a PDF other programs read: the
+/// EPS is made from it by `pdftops`, which checks the file's structure.
+#[test]
+#[ignore = "needs MiKTeX"]
+fn a_pdf_keeps_its_source_and_stays_readable() {
+    let latex = "\\[E=mc^{2}\\]";
+    let options = Options { preamble: "\\newcommand{\\R}{\\mathbb{R}}".into(), ..Options::default() };
+    let rendered = render(latex, &options).expect("typeset");
+    let pdf = export(&rendered, Format::Pdf, 4.0).expect("pdf");
+    assert_eq!(miktexit_render::source::extract(&pdf).as_deref(), Some(latex));
+    assert_eq!(miktexit_render::source::extract_preamble(&pdf).as_deref(), Some(options.preamble.as_str()));
+
+    let dir = std::env::temp_dir().join(format!("miktexit-pdf-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("dir");
+    std::fs::write(dir.join("eq.pdf"), &pdf).expect("write");
+    let out = std::process::Command::new("pdftops")
+        .current_dir(&dir)
+        .args(["-eps", "eq.pdf", "eq.eps"])
+        .output()
+        .expect("pdftops runs");
+    let complaints = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(out.status.success() && complaints.trim().is_empty(), "pdftops: {complaints}");
+    assert!(std::fs::read(dir.join("eq.eps")).expect("eps").starts_with(b"%!PS"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The formula's colour comes from LaTeX; the background is a rectangle
+/// behind the drawing, so every format has it.
+#[test]
+#[ignore = "needs MiKTeX"]
+fn colour_and_background_reach_the_output() {
+    let plain = render("\\[x\\]", &Options::default()).expect("typeset");
+    let options = Options { color: Some([200, 30, 30]), background: Some([16, 32, 64]), ..Options::default() };
+    let coloured = render("\\[x\\]", &options).expect("typeset");
+    assert!(coloured.svg.contains("fill='#102040'"), "{}", coloured.svg);
+    assert!(coloured.svg.to_lowercase().contains("#c81e1e"), "{}", coloured.svg);
+    assert!(!plain.svg.contains("<rect"));
+    // Same size with or without: the background fills the crop, it does
+    // not enlarge it.
+    assert_eq!(plain.size_pt(), coloured.size_pt());
+
+    // An image is opaque and its corner has the background colour.
+    let png = export(&coloured, Format::Png, 4.0).expect("png");
+    let image = miktexit_render::rasterize(&coloured.svg, 4.0).expect("pixels");
+    let corner = image.pixel(0, 0).expect("corner");
+    assert_eq!((corner.red(), corner.green(), corner.blue(), corner.alpha()), (16, 32, 64, 255));
+    assert!(png.starts_with(b"\x89PNG"));
+    // The source survives.
+    assert_eq!(miktexit_render::source::extract(&png).as_deref(), Some("\\[x\\]"));
+}

@@ -21,7 +21,9 @@ mod tests;
 mod toolbar;
 mod tools;
 
-pub use icon::{icon_png, window_icon};
+pub use icon::window_icon;
+#[cfg(not(windows))]
+pub use icon::ICON_PNG;
 pub use test_aids::TestAids;
 
 use crate::clipboard::{Clipboard, SystemClipboard};
@@ -273,6 +275,16 @@ impl App {
         self.settings_saved = text;
     }
 
+    /// How formulas are typeset right now: the preamble and the colours.
+    fn tex_options(&self) -> miktexit_render::Options {
+        miktexit_render::Options {
+            preamble: self.preamble.clone(),
+            color: self.settings.color,
+            background: self.settings.background,
+            ..Default::default()
+        }
+    }
+
     fn say(&mut self, message: impl Into<String>) {
         self.status = message.into();
         self.status_at = Instant::now();
@@ -369,6 +381,8 @@ impl App {
             return;
         }
 
+        self.open_dropped(ctx);
+        self.preview.set_options(self.tex_options());
         self.preview.request(&self.editor.latex(), ctx.pixels_per_point());
         self.run_deferred(ctx);
         if ctx.input(|i| i.key_pressed(Key::F1)) {

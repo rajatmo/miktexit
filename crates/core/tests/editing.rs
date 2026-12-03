@@ -390,6 +390,8 @@ fn macros_are_read_from_latex_and_offered_for_completion() {
     assert_eq!(ed.formula().body()[0].cell_count(), 2);
     assert_eq!(ed.complete("no", 2), ["norm", "notin"]);
     assert_eq!(ed.complete("pa", 2), ["pair", "partial"]);
+    // The user's own macro comes before a shorter built-in name.
+    assert_eq!(ed.complete("p", 3), ["pow", "pair", "pi"]);
 }
 
 #[test]

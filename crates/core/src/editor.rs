@@ -553,15 +553,16 @@ impl Editor {
         self.cursor.pos = 0;
     }
 
-    /// Like [`Editor::completions`], with the user's macros among them.
+    /// Like [`Editor::completions`], with the user's macros in front: what
+    /// someone defined themselves is what they most likely mean.
     pub fn complete(&self, prefix: &str, limit: usize) -> Vec<String> {
         let mut out: Vec<String> = self.macros.iter().map(|m| m.name.clone()).filter(|n| n.starts_with(prefix)).collect();
+        out.sort_by(|a, b| a.len().cmp(&b.len()).then(a.cmp(b)));
         for name in Editor::completions(prefix, usize::MAX) {
             if !out.iter().any(|n| n == name) {
                 out.push(name.to_string());
             }
         }
-        out.sort_by(|a, b| a.len().cmp(&b.len()).then(a.cmp(b)));
         out.truncate(limit);
         out
     }

@@ -277,6 +277,24 @@ pub fn scale_svg(svg: &str, factor: f32) -> String {
     format!("{}{}{}", &svg[..start], new_tag, &svg[start + len..])
 }
 
+/// Puts a filled rectangle behind an SVG's drawing, covering its whole
+/// area. An SVG without a `viewBox` comes back unchanged.
+pub fn with_background(svg: &str, [r, g, b]: [u8; 3]) -> String {
+    let Some(start) = svg.find("<svg") else { return svg.to_string() };
+    let Some(len) = svg[start..].find('>') else { return svg.to_string() };
+    let tag = &svg[start..start + len];
+    let view = ['\'', '"'].into_iter().find_map(|quote| {
+        let from = tag.find(&format!("viewBox={quote}"))? + "viewBox=".len() + 1;
+        let to = tag[from..].find(quote)?;
+        let n: Vec<f32> = tag[from..from + to].split([' ', ',']).filter_map(|v| v.parse().ok()).collect();
+        (n.len() == 4).then(|| (n[0], n[1], n[2], n[3]))
+    });
+    let Some((x, y, w, h)) = view else { return svg.to_string() };
+    let at = start + len + 1;
+    let rect = format!("\n<rect x='{x}' y='{y}' width='{w}' height='{h}' fill='#{r:02x}{g:02x}{b:02x}'/>");
+    format!("{}{rect}{}", &svg[..at], &svg[at..])
+}
+
 impl Rendered {
     /// The same formula at `factor` times the size. Vector output is
     /// enlarged; DVI and TeX are LaTeX's own files and stay as they are.

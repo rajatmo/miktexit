@@ -142,6 +142,72 @@ impl App {
         }
     }
 
+    /// Asks for a picture or LaTeX file and opens the equation in it.
+    pub(super) fn open_dialog(&mut self) {
+        let picked = rfd::FileDialog::new()
+            .add_filter("Equations (pictures made by miktexit, LaTeX)", &["svg", "png", "jpg", "jpeg", "pdf", "tex", "txt"])
+            .add_filter("All files", &["*"])
+            .pick_file();
+        if let Some(path) = picked {
+            self.open_file(&path);
+        }
+    }
+
+    /// Opens the equation stored in a picture made by miktexit, or the
+    /// LaTeX in a text file. The equation on screen goes to the history.
+    pub fn open_file(&mut self, path: &std::path::Path) {
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        match std::fs::read(path) {
+            Ok(bytes) => self.open_bytes(&name, &bytes),
+            Err(e) => self.say(format!("Cannot open {name}: {e}")),
+        }
+    }
+
+    pub(super) fn open_bytes(&mut self, name: &str, bytes: &[u8]) {
+        let text_file = [".tex", ".txt", ".latex"].iter().any(|ext| name.to_ascii_lowercase().ends_with(ext));
+        let latex = miktexit_embed::source(bytes).or_else(|| {
+            // A text file holding a formula, not a whole document.
+            let text = std::str::from_utf8(bytes).ok().filter(|_| text_file)?;
+            (!text.contains("\\documentclass") && !text.trim().is_empty()).then(|| text.trim().to_string())
+        });
+        let Some(latex) = latex else {
+            self.say(format!("{name} holds no equation: only pictures made by miktexit carry their LaTeX"));
+            return;
+        };
+        self.history.add(&self.editor.latex());
+        if let Some(preamble) = miktexit_embed::preamble(bytes) {
+            self.borrow_preamble(&preamble);
+        }
+        self.warnings = self.editor.set_latex(&latex);
+        self.focus_canvas = true;
+        self.say(format!("Opened {name}  ·  Ctrl+Z goes back"));
+    }
+
+    /// Opens a file dropped on the window, and shows where to drop while
+    /// one is held over it.
+    pub(super) fn open_dropped(&mut self, ctx: &egui::Context) {
+        let (hovering, dropped) = ctx.input(|i| (!i.raw.hovered_files.is_empty(), i.raw.dropped_files.clone()));
+        if hovering {
+            let screen = ctx.screen_rect();
+            let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("drop")));
+            painter.rect_filled(screen, 0.0, Color32::from_black_alpha(150));
+            painter.text(
+                screen.center(),
+                egui::Align2::CENTER_CENTER,
+                "Drop to open the equation",
+                egui::FontId::proportional(22.0),
+                Color32::WHITE,
+            );
+        }
+        if let Some(file) = dropped.first() {
+            match (&file.path, &file.bytes) {
+                (Some(path), _) => self.open_file(path),
+                (None, Some(bytes)) => self.open_bytes(&file.name, bytes),
+                _ => {}
+            }
+        }
+    }
+
     /// Starts an empty formula, keeping the old one in the history.
     pub(super) fn new_formula(&mut self) {
         self.history.add(&self.editor.latex());

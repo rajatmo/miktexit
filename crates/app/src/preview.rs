@@ -25,13 +25,13 @@ pub enum PreviewState {
 
 struct Job {
     latex: String,
-    preamble: String,
+    options: Options,
     pixels_per_point: f32,
 }
 
 struct Done {
     latex: String,
-    preamble: String,
+    options: Options,
     result: Result<(Rendered, tiny_skia::Pixmap), String>,
 }
 
@@ -40,9 +40,9 @@ pub struct Preview {
     jobs: Sender<Job>,
     results: Receiver<Done>,
     state: PreviewState,
-    /// What goes before the document starts: the user's macros.
-    preamble: String,
-    /// The preamble changed, so the formula must be typeset again.
+    /// How formulas are typeset: the preamble and the colours.
+    options: Options,
+    /// That changed, so the formula must be typeset again.
     again: bool,
     /// The LaTeX last seen, and when it changed.
     seen: String,
@@ -65,8 +65,8 @@ impl Preview {
                 while let Ok(newer) = job_rx.try_recv() {
                     job = newer;
                 }
-                let result = typeset(typesetter.as_ref(), &job.latex, &job.preamble, job.pixels_per_point);
-                if done_tx.send(Done { latex: job.latex, preamble: job.preamble, result }).is_err() {
+                let result = typeset(typesetter.as_ref(), &job.latex, &job.options, job.pixels_per_point);
+                if done_tx.send(Done { latex: job.latex, options: job.options, result }).is_err() {
                     break;
                 }
                 repaint.request_repaint();
@@ -77,7 +77,7 @@ impl Preview {
             jobs,
             results,
             state: PreviewState::Idle,
-            preamble: String::new(),
+            options: Options::default(),
             again: false,
             seen: String::new(),
             changed_at: Instant::now(),
@@ -101,14 +101,14 @@ impl Preview {
         self.last.as_ref().filter(|(latex, _)| *latex == self.seen).map(|(_, r)| r)
     }
 
-    /// Sets the preamble formulas are typeset with. The current formula
-    /// is typeset again.
-    pub fn set_preamble(&mut self, preamble: &str) {
-        if preamble == self.preamble {
+    /// Sets the preamble and colours formulas are typeset with. The
+    /// current formula is typeset again if they changed.
+    pub fn set_options(&mut self, options: Options) {
+        if options == self.options {
             return;
         }
-        self.preamble = preamble.to_string();
-        // Nothing typeset so far belongs to this preamble.
+        self.options = options;
+        // Nothing typeset so far was made this way.
         self.again = true;
         self.last = None;
         self.changed_at = Instant::now();
@@ -121,8 +121,8 @@ impl Preview {
     pub fn request(&mut self, latex: &str, pixels_per_point: f32) {
         while let Ok(done) = self.results.try_recv() {
             self.busy = false;
-            if done.preamble != self.preamble {
-                // Typeset with a preamble that has since been replaced.
+            if done.options != self.options {
+                // Typeset with a preamble or colours since replaced.
                 continue;
             }
             let current = done.latex == self.seen;
@@ -172,7 +172,7 @@ impl Preview {
         if matches!(self.state, PreviewState::Idle | PreviewState::Failed(_)) {
             self.state = PreviewState::Working;
         }
-        let _ = self.jobs.send(Job { latex: self.seen.clone(), preamble: self.preamble.clone(), pixels_per_point });
+        let _ = self.jobs.send(Job { latex: self.seen.clone(), options: self.options.clone(), pixels_per_point });
     }
 }
 
@@ -184,11 +184,10 @@ fn is_blank(latex: &str) -> bool {
 fn typeset(
     typesetter: &dyn Typesetter,
     latex: &str,
-    preamble: &str,
+    options: &Options,
     pixels_per_point: f32,
 ) -> Result<(Rendered, tiny_skia::Pixmap), String> {
-    let options = Options { preamble: preamble.to_string(), ..Options::default() };
-    let rendered = typesetter.typeset(latex, &options).map_err(|e| e.to_string())?;
+    let rendered = typesetter.typeset(latex, options).map_err(|e| e.to_string())?;
     let pixmap = rasterize(&rendered.svg, SCALE * pixels_per_point).map_err(|e| e.to_string())?;
     Ok((rendered, pixmap))
 }

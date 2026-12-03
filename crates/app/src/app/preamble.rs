@@ -14,7 +14,6 @@ impl App {
         self.preamble_draft = self.preamble.clone();
         self.macros = Arc::new(Macros::parse(&self.preamble));
         self.editor.set_macros(self.macros.clone());
-        self.preview.set_preamble(&self.preamble);
         // Everything drawn so far was drawn with the old macros.
         self.canvas = None;
         self.thumbs.clear();

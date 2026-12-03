@@ -484,6 +484,60 @@ fn a_picture_brings_its_preamble_to_a_session() {
 }
 
 #[test]
+fn colours_reach_the_typesetter() {
+    let mut h = Harness::new("x");
+    h.settle();
+    assert_eq!(h.app.tex_options().color, None);
+    h.app.settings.color = Some([200, 30, 30]);
+    h.app.settings.background = Some([0, 0, 64]);
+    h.frame(Vec::new(), NONE);
+    // The formula is typeset again although its LaTeX did not change.
+    assert!(h.app.preview.is_pending());
+    h.settle();
+    assert!(h.app.preview.current().is_some());
+    let read = Settings::parse(&h.app.store.load().expect("saved"));
+    assert_eq!((read.color, read.background), (Some([200, 30, 30]), Some([0, 0, 64])));
+}
+
+#[test]
+fn a_picture_can_be_opened_as_an_equation() {
+    let dir = std::env::temp_dir().join(format!("miktexit-app-open-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("dir");
+    // Made by one window, with a preamble...
+    let mut h = Harness::new("");
+    h.app.preamble_draft = NORM.to_string();
+    h.app.apply_preamble();
+    h.text("\\norm x");
+    h.settle();
+    let rendered = h.app.preview.current().expect("typeset").clone();
+    for format in [Format::Svg, Format::Png, Format::Jpeg, Format::Pdf] {
+        let file = dir.join(format!("eq.{}", format.extension()));
+        std::fs::write(&file, export(&rendered, format, 2.0).expect("export")).expect("write");
+        // ...and opened in another that has none.
+        let mut h = Harness::new("a+b");
+        h.app.open_file(&file);
+        h.settle();
+        assert_eq!(h.latex(), "\\norm{x}", "{format:?}");
+        assert!(h.app.status.starts_with("Opened eq."), "{}", h.app.status);
+        assert!(h.app.preamble_borrowed && h.app.preview.current().is_some());
+        // What was on screen can be had back.
+        assert_eq!(h.app.history.entries()[0].latex, "\\[\na+b\n\\]");
+        h.app.editor.undo();
+        assert_eq!(h.latex(), "a+b");
+    }
+    // LaTeX in a text file opens too; a foreign picture is refused politely.
+    let mut h = Harness::new("a+b");
+    std::fs::write(dir.join("f.tex"), "$\\frac{1}{2}$\n").expect("write");
+    h.app.open_file(&dir.join("f.tex"));
+    assert_eq!(h.latex(), "\\frac{1}{2}");
+    std::fs::write(dir.join("other.png"), b"\x89PNG\r\n\x1a\n").expect("write");
+    h.app.open_file(&dir.join("other.png"));
+    assert!(h.app.status.contains("holds no equation"), "{}", h.app.status);
+    assert_eq!(h.latex(), "\\frac{1}{2}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn a_session_writes_the_picture_back_on_done() {
     let dir = std::env::temp_dir().join(format!("miktexit-app-session-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("dir");
