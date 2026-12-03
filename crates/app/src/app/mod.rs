@@ -87,6 +87,13 @@ impl Services {
         }
     }
 
+    /// The real typesetter and clipboard, but nothing of the user's: an
+    /// empty history and default preferences, neither read nor written.
+    /// For demonstrations and pictures of the window.
+    pub fn clean() -> Services {
+        Services { history: History::in_memory(), settings: Box::new(FileStore::nowhere()), ..Services::system() }
+    }
+
     /// Nothing outside the program is read or written: stand-ins for
     /// everything, with the clipboard shared with the caller.
     #[cfg(test)]

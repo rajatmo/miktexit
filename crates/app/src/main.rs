@@ -43,6 +43,8 @@ use std::time::Instant;
 /// `--keys SCRIPT`, `--finish` (press Done as soon as the equation is
 /// typeset), `--screenshot FILE.png`, `--bench-start` and
 /// `--show PANEL[,PANEL]` exist for automated testing of the window.
+/// `--clean` starts from the defaults with an empty history and writes
+/// nothing, for pictures of the window that show nothing of the user's.
 #[derive(Default)]
 struct Launch {
     initial: String,
@@ -53,6 +55,8 @@ struct Launch {
     desktop_entry: Option<bool>,
     keys: Option<String>,
     finish: bool,
+    /// Start from the defaults with an empty history, and leave no trace.
+    clean: bool,
     screenshot: Option<String>,
     bench: bool,
     show: String,
@@ -70,6 +74,7 @@ impl Launch {
                 "--remove-desktop-entry" => launch.desktop_entry = Some(false),
                 "--keys" => launch.keys = args.next(),
                 "--finish" => launch.finish = true,
+                "--clean" => launch.clean = true,
                 "--screenshot" => launch.screenshot = args.next(),
                 "--bench-start" => launch.bench = true,
                 "--show" => launch.show = args.next().unwrap_or_default(),
@@ -82,6 +87,9 @@ impl Launch {
     /// Scripted runs, and sessions that override a preference, must leave
     /// the user's preferences and history as they found them.
     fn services(&self) -> Services {
+        if self.clean {
+            return Services::clean();
+        }
         if self.bench || self.screenshot.is_some() || self.size.is_some() || self.finish {
             Services::look_only()
         } else {

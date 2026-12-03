@@ -65,8 +65,7 @@ impl History {
         history
     }
 
-    /// A history that is never written to disk.
-    #[cfg(test)]
+    /// An empty history that is never written to disk.
     pub fn in_memory() -> History {
         History { entries: Vec::new(), file: None }
     }

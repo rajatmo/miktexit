@@ -211,6 +211,12 @@ pub struct FileStore {
 }
 
 impl FileStore {
+    /// A store that holds nothing and keeps nothing: the window starts
+    /// from the defaults and leaves no trace.
+    pub fn nowhere() -> FileStore {
+        FileStore { path: None, writable: false }
+    }
+
     pub fn for_user(writable: bool) -> FileStore {
         let path = crate::paths::config_dir().map(|d| d.join("settings.txt"));
         FileStore { path, writable }

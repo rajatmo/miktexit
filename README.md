@@ -4,6 +4,10 @@ A LaTeXiT-style equation editor for Windows and Linux, written in Rust on top of
 
 Build an equation in a WYSIWYG editor or type its LaTeX, and get it typeset by your real TeX installation. The editor and the LaTeX source beneath it always show the same equation.
 
+![Typing the quadratic formula: the editor, its LaTeX and the typeset result side by side](docs/demo/demo.gif)
+
+The animation is made by running the real program: `python docs/demo/make-gif.py`.
+
 The window opens with the editor in the middle, the History on the left and the typeset preview on the right. The three side panels are ticked in the View menu and remembered; Symbols starts closed:
 
 | Panel | What it is |
