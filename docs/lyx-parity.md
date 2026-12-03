@@ -25,6 +25,9 @@ Out of scope, as they belong to LyX's documents and not to one equation: referen
 | `{` straight after a command without arguments opens a TeX group | Same |
 | Ctrl+Enter: a one-line formula becomes `align`, split at its first relation; the line breaks at the cursor and what is right of it moves down | Same |
 | Left and Right do not enter scripts; structures are deleted in two steps; Tab wraps to the first cell | Same |
+| `\bigl(` … `\Biggr)` (`math-bigdelim`): the size command and its delimiter are one object | Same, typed or read from LaTeX |
+| Delimiter dialog (`dialog-show mathdelimiter`): any pair, one side empty, growing or one of four fixed sizes | Insert › More delimiters › Any pair, any size… |
+| Matrix dialog (`dialog-show mathmatrix`): rows, columns, kind, column alignment and lines, vertical alignment | Insert › Matrices › Any size and kind… |
 | `\hline`, and `\|` in an array's column specification | Drawn; no keys to edit them yet (see below) |
 | Macros from `\newcommand` and relatives | Read from the preamble, also `\def` with delimiters and `\let`; not editable in the formula (see below) |
 
@@ -49,11 +52,8 @@ Sizes are rough: S a few hours, M a day or so, L several days.
 | Ctrl+Shift+V | Paste verbatim | S |
 | Ctrl+Alt+Space, Ctrl+Shift+Space | Normal and thin space commands | S |
 | Ctrl+I, Ctrl+Alt+I | Space settings on a space under the cursor | with the space dialog |
-| `math-bigdelim`, `\bigl(` … `\Biggr)` | Fixed-size delimiters, typed and from a dialog | M |
 | `math-font-style`, `math-size` | The style panel: `\displaystyle` … and `\tiny` … `\Huge` | M |
 | `math-mutate` | alignat and flalign from keys and menus; numbered variants | S |
-| `math-matrix`, `math-ams-matrix` | A dialog for size, alignment and decoration | M |
-| `dialog-show mathdelimiter` | Any pair of delimiters, one side empty | M |
 | `cell-split` | Split a cell at the cursor | S |
 | Font keys | In LyX they switch the font off again inside that font; here they only wrap | S |
 
@@ -75,7 +75,6 @@ Sizes are rough: S a few hours, M a day or so, L several days.
 
 ### Toolbar, panels and menus
 
-- A delimiter dialog and a matrix dialog.
 - Panels for spaces and phantoms, styles, fraction kinds (`\nicefrac`, `\unitfrac`, `\tfrac`, `\dfrac`, `\cfrac`, binomials), all fonts, text kinds, decorations, dots, fixed-size delimiters.
 - Edit › Math: numbering, a limits submenu, text properties, split cell, lines above, below, left and right.
 - Insert › Math: array, alignedat, gathered, split.
@@ -83,7 +82,7 @@ Sizes are rough: S a few hours, M a day or so, L several days.
 
 ### Structures the editor has no cell-based support for
 
-`\big` delimiters; `\fbox`, `\framebox`, `\makebox`; `\cancelto`; `\color` and `\normalcolor`; comments; `\ensuremath`; `\kern`, `\mkern`, `\mspace`, `\hspace`, `\hfill`; `\lefteqn`; `\sideset`; `tabular`; `\tiny` … `\Huge`; XY-matrix, `Diagram` and `CD`.
+`\fbox`, `\framebox`, `\makebox`; `\cancelto`; `\color` and `\normalcolor`; comments; `\ensuremath`; `\kern`, `\mkern`, `\mspace`, `\hspace`, `\hfill`; `\lefteqn`; `\sideset`; `tabular`; `\tiny` … `\Huge`; XY-matrix, `Diagram` and `CD`.
 
 Partly supported: decorations (`\underbar`, `\ddddot`, `\utilde`, `\underleftrightarrow`, `\uline`, `\uuline`, `\uwave` missing); fractions (`\nicefrac`, `\unitfrac`, `\cfracleft`, `\cfracright` missing); extensible arrows (2 of 15); phantoms and `\smash` variants, `\mathclap` family; three-argument `\stackrel`; fonts (`\mathds`, `\frak`, `\emph`); `lgathered`, `rgathered`; `\shortintertext`; per-line numbers and `\tag*`; array column alignment.
 

@@ -38,6 +38,14 @@ impl App {
                     self.say("Limits apply to an operator such as ∑ or ∫ beside the cursor");
                 }
             }
+            Action::DelimiterDialog => {
+                self.show_delimiters = true;
+                return;
+            }
+            Action::MatrixDialog => {
+                self.show_matrix = true;
+                return;
+            }
             Action::Number => {
                 if self.editor.toggle_numbering() {
                     self.say(if self.editor.is_numbered() { "Numbered" } else { "Not numbered" });

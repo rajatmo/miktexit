@@ -589,6 +589,26 @@ impl<'m> Parser<'m> {
                     row.push(Node::Sym(name));
                 }
             }
+            _ if commands::big(&name).is_some() && self.macros.get(&name).is_none() => {
+                // A sized delimiter is one symbol: the command and the
+                // delimiter that follows it.
+                let save = self.pos;
+                self.skip_space();
+                let delimiter = match self.peek() {
+                    Some(c) if c == char::from(92) => format!("{}{}", char::from(92), self.read_control()),
+                    Some(c) => {
+                        self.pos += 1;
+                        c.to_string()
+                    }
+                    None => String::new(),
+                };
+                if commands::is_delimiter(&delimiter) {
+                    row.push(Node::Sym(format!("{name}{delimiter}")));
+                } else {
+                    self.pos = save;
+                    row.push(Node::Sym(name));
+                }
+            }
             _ => {
                 if let Some(m) = self.macros.get(&name) {
                     // The user's definition wins over a built-in one.

@@ -27,6 +27,7 @@ pub(super) const DELIMITERS: &[Tool] = &[
     tool("\\lfloor a\\rfloor", "Floor", "", Action::Delims("\\lfloor", "\\rfloor")),
     tool("\\lceil a\\rceil", "Ceiling", "", Action::Delims("\\lceil", "\\rceil")),
     tool("\\|a\\|", "Norm", "", Action::Delims("\\|", "\\|")),
+    tool("\\bigl(a\\bigr]", "Any pair, any size…", "", Action::DelimiterDialog),
 ];
 
 pub(super) const MATRICES: &[Tool] = &[
@@ -35,6 +36,12 @@ pub(super) const MATRICES: &[Tool] = &[
     tool("\\left|\\begin{smallmatrix}a&b\\\\c&d\\end{smallmatrix}\\right|", "Determinant", "\\vmatrix", Action::Insert("vmatrix")),
     tool("\\begin{smallmatrix}a&b\\\\c&d\\end{smallmatrix}", "Plain matrix", "\\matrix", Action::Insert("matrix")),
     tool("\\begin{smallmatrix}a&=b\\\\c&=d\\end{smallmatrix}", "Aligned lines", "\\aligned", Action::Insert("aligned")),
+    tool(
+        "\\left[\\begin{smallmatrix}\\cdot&\\cdot&\\cdot\\\\\\cdot&\\cdot&\\cdot\\end{smallmatrix}\\right]",
+        "Any size and kind…",
+        "",
+        Action::MatrixDialog,
+    ),
 ];
 
 pub(super) const ACCENTS: &[Tool] = &[

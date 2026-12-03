@@ -19,11 +19,13 @@ impl Editor {
                 return;
             }
             let depth = self.cursor.path.len();
+            // After a size command a brace is the delimiter it applies to.
+            let sizing = commands::big(&p.name).is_some();
             self.commit_command();
             if c == ' ' {
                 return;
             }
-            if c == '{' {
+            if c == '{' && !sizing {
                 // A brace straight after a command name opens its argument.
                 // If the command has one, the cursor is already in it;
                 // otherwise this is a TeX group, as in LyX.
@@ -55,6 +57,35 @@ impl Editor {
             '~' => self.replace_selection(Node::sym("sim")),
             _ => self.replace_selection(Node::Char(c)),
         }
+        self.fuse_big();
+    }
+
+    /// Joins a size command and the delimiter typed after it into the one
+    /// symbol they are stored as, so `\bigl` then `(` is a single
+    /// delimiter, as in LyX.
+    pub(super) fn fuse_big(&mut self) {
+        let pos = self.cursor.pos;
+        if pos < 2 {
+            return;
+        }
+        let row = self.row();
+        let Node::Sym(command) = &row[pos - 2] else { return };
+        if commands::big(command).is_none() {
+            return;
+        }
+        let delimiter = match &row[pos - 1] {
+            Node::Char(c) => c.to_string(),
+            Node::Sym(name) => format!("{}{name}", char::from(92)),
+            _ => return,
+        };
+        if !commands::is_delimiter(&delimiter) {
+            return;
+        }
+        let fused = format!("{command}{delimiter}");
+        let row = self.row_mut();
+        row.remove(pos - 1);
+        row[pos - 2] = Node::Sym(fused);
+        self.cursor.pos -= 1;
     }
 
     /// Inserts a TeX group `{...}` holding `body` and puts the cursor at

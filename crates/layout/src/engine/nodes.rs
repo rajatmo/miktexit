@@ -69,7 +69,26 @@ impl Engine<'_> {
         self.char_glyph(shown, ctx.style, Ink::Normal).with_class(class)
     }
 
+    /// A delimiter of one of TeX's four fixed sizes, as `\bigl(` gives.
+    fn big_delimiter(&self, command: &str, delimiter: &str, ctx: Ctx) -> Bx {
+        let (step, side) = commands::big(command).unwrap_or((1, ' '));
+        // TeX builds these around an empty box 8.5, 11.5, 14.5 or 17.5 pt
+        // tall in 10 pt text, centred on the axis.
+        let total = [0.85, 1.15, 1.45, 1.75][step - 1] * self.size(ctx.style);
+        let axis = self.axis(ctx.style);
+        let class = match side {
+            'l' => Class::Open,
+            'r' => Class::Close,
+            'm' => Class::Rel,
+            _ => Class::Ord,
+        };
+        self.delimiter(delimiter_char(delimiter), total / 2.0 + axis, total / 2.0 - axis, ctx.style).with_class(class)
+    }
+
     pub(super) fn symbol(&self, name: &str, ctx: Ctx) -> Bx {
+        if let Some((command, delimiter)) = commands::split_big(name) {
+            return self.big_delimiter(command, delimiter, ctx);
+        }
         if let Some(bx) = self.macros.and_then(|m| m.get(name)).and_then(|m| self.expand(m, None, &[], &inert(), 0, ctx)) {
             return bx;
         }

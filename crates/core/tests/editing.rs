@@ -219,6 +219,49 @@ fn rows_at_top_level() {
 }
 
 #[test]
+fn sized_delimiters() {
+    // The size command and the delimiter typed after it are one thing.
+    assert_eq!(typed(r"\bigl(a\bigr)"), r"\bigl(a\bigr)");
+    assert_eq!(typed(r"\Bigl\langle x\Bigr\rangle "), r"\Bigl\langle x\Bigr\rangle");
+    assert_eq!(typed(r"\biggl{a\biggr}"), r"\biggl\{a\biggr\}");
+    assert_eq!(typed(r"a\bigm|b"), r"a\bigm|b");
+    // One Backspace takes the whole delimiter.
+    assert_eq!(typed(r"a\bigl(<BS>"), "a");
+    // Read from LaTeX the same way, a space between the two included.
+    let (ed, _) = Editor::from_latex(r"\bigl (x\bigr )");
+    assert_eq!(ed.formula().body().len(), 3);
+    assert_eq!(write_row(ed.formula().body()), r"\bigl(x\bigr)");
+    // Not followed by a delimiter, the command stays as it is.
+    assert_eq!(typed(r"\bigl x"), r"\bigl x");
+
+    // Around a selection, from the delimiter dialog.
+    let (mut ed, _) = Editor::from_latex("xab");
+    run(&mut ed, "<SL><SL>");
+    ed.insert_big_delimiters("Big", "[", r"\rangle");
+    run(&mut ed, "c");
+    assert_eq!(write_row(ed.formula().body()), r"x\Bigl[abc\Bigr\rangle");
+    let mut ed = Editor::default();
+    ed.insert_big_delimiters("bigg", ".", ")");
+    run(&mut ed, "y");
+    assert_eq!(write_row(ed.formula().body()), r"y\biggr)");
+}
+
+#[test]
+fn arrays_of_any_size() {
+    let mut ed = Editor::default();
+    ed.insert_array(2, 3, Some('t'), "l|c");
+    run(&mut ed, "a<TAB>b<TAB>c<TAB>d");
+    assert_eq!(write_row(ed.formula().body()), r"\begin{array}[t]{l|cc}a & b & c\\ d &  & \end{array}");
+    let mut ed = Editor::default();
+    ed.insert_array(1, 2, None, "xyz");
+    assert_eq!(write_row(ed.formula().body()), r"\begin{array}{cc} & \end{array}");
+    let mut ed = Editor::default();
+    ed.insert_matrix("bmatrix", 3, 1);
+    run(&mut ed, "a<D>b<D>c");
+    assert_eq!(write_row(ed.formula().body()), r"\begin{bmatrix}a\\ b\\ c\end{bmatrix}");
+}
+
+#[test]
 fn limits_numbering_and_swaps() {
     // The operator after the cursor, else the one before, else the last.
     let (mut ed, _) = Editor::from_latex("a\\sum_{i}");

@@ -10,6 +10,7 @@
 mod actions;
 mod canvas;
 mod chrome;
+mod dialogs;
 mod icon;
 mod input;
 mod menus;
@@ -137,6 +138,11 @@ pub struct App {
     status: String,
     status_at: Instant,
     pub show_shortcuts: bool,
+    /// The delimiter and matrix dialogs, and what they are set to.
+    pub show_delimiters: bool,
+    pub show_matrix: bool,
+    delimiters: dialogs::DelimiterChoice,
+    matrix: dialogs::MatrixChoice,
     /// The preamble in use, and the macros the editor read from it.
     preamble: String,
     macros: Arc<Macros>,
@@ -222,6 +228,10 @@ impl App {
             status: String::new(),
             status_at: Instant::now(),
             show_shortcuts: false,
+            show_delimiters: false,
+            show_matrix: false,
+            delimiters: Default::default(),
+            matrix: Default::default(),
             preamble: String::new(),
             macros: Arc::new(Macros::none()),
             preamble_draft: String::new(),
@@ -474,6 +484,12 @@ impl App {
         }
         if self.show_preamble {
             self.preamble_window(ctx);
+        }
+        if self.show_delimiters {
+            self.delimiter_window(ctx);
+        }
+        if self.show_matrix {
+            self.matrix_window(ctx);
         }
         self.save_settings(ctx);
         self.aids.frame(ctx, self.started, self.preview.is_pending());

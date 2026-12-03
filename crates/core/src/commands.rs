@@ -149,3 +149,43 @@ pub fn hull(name: &str) -> Option<bool> {
     let base = name.trim_end_matches('*');
     HULLS.iter().find(|(n, _)| *n == base).map(|(_, a)| *a)
 }
+
+/// The commands that give a delimiter a fixed size: `\big`, `\Big`,
+/// `\bigg`, `\Bigg`, each plain or with `l`, `r` or `m` for an opening,
+/// closing or middle delimiter. Returns the size step (1 to 4) and the
+/// side (`'l'`, `'r'`, `'m'`, or `' '` for plain).
+pub fn big(name: &str) -> Option<(usize, char)> {
+    let (base, side) = match name.chars().last() {
+        Some(side @ ('l' | 'r' | 'm')) => (&name[..name.len() - 1], side),
+        _ => (name, ' '),
+    };
+    let step = ["big", "Big", "bigg", "Bigg"].iter().position(|b| *b == base)? + 1;
+    Some((step, side))
+}
+
+/// Splits the name of a sized delimiter, which is stored as one symbol,
+/// into its command and its delimiter: `bigl(` gives `("bigl", "(")`.
+pub fn split_big(name: &str) -> Option<(&str, &str)> {
+    // The command is the longest run of letters that names one; the
+    // delimiter is the rest and never starts with a letter.
+    let letters = name.find(|c: char| !c.is_ascii_alphabetic())?;
+    let (command, delimiter) = name.split_at(letters);
+    (big(command).is_some() && is_delimiter(delimiter)).then_some((command, delimiter))
+}
+
+/// Delimiters given by a control word, without the backslash.
+const DELIMITER_WORDS: &[&str] = &[
+    "langle", "rangle", "lfloor", "rfloor", "lceil", "rceil", "vert", "Vert", "lvert", "rvert", "lVert", "rVert",
+    "uparrow", "downarrow", "updownarrow", "Uparrow", "Downarrow", "Updownarrow", "backslash", "lbrace", "rbrace",
+    "lbrack", "rbrack", "lgroup", "rgroup",
+];
+
+/// True if `src` is something TeX accepts after `\left` or `\big`: a
+/// character such as `(`, or a control sequence such as `\langle`, given
+/// as LaTeX source.
+pub fn is_delimiter(src: &str) -> bool {
+    match src.strip_prefix(char::from(92)) {
+        Some(word) => matches!(word, "{" | "}" | "|") || DELIMITER_WORDS.contains(&word),
+        None => matches!(src, "(" | ")" | "[" | "]" | "|" | "/" | "<" | ">" | "."),
+    }
+}

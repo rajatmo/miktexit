@@ -113,6 +113,8 @@ impl Launch {
                     app.prefix_at = Instant::now() - std::time::Duration::from_secs(5);
                 }
                 "shortcuts" => app.show_shortcuts = true,
+                "delimiters" => app.show_delimiters = true,
+                "matrix" => app.show_matrix = true,
                 "preamble" => app.show_preamble = true,
                 "symbols" => s.symbols = true,
                 "history" => s.history = true,

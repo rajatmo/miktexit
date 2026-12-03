@@ -484,6 +484,41 @@ fn a_picture_brings_its_preamble_to_a_session() {
 }
 
 #[test]
+fn the_dialogs_insert_what_they_are_set_to() {
+    let mut h = Harness::new("");
+    h.text("ab");
+    h.key(Key::ArrowLeft, SHIFT);
+    // Both windows draw without trouble.
+    h.app.show_delimiters = true;
+    h.app.show_matrix = true;
+    h.frame(Vec::new(), NONE);
+    h.frame(Vec::new(), NONE);
+
+    // Around the selection, growing: ( b ].
+    h.app.delimiters = dialogs::DelimiterChoice { left: 0, right: 3, matched: false, size: 0 };
+    h.app.insert_chosen_delimiters();
+    assert_eq!(h.latex(), "a\\left(b\\right]");
+    // Fixed size, one side only.
+    h.app.editor.set_latex("x");
+    h.app.delimiters = dialogs::DelimiterChoice { left: 19, right: 9, matched: false, size: 2 };
+    h.app.insert_chosen_delimiters();
+    assert_eq!(h.latex(), "x\\Bigr\\rangle");
+
+    h.app.editor.set_latex("\\[\\]");
+    h.app.matrix = dialogs::MatrixChoice { rows: 1, cols: 3, kind: 1, columns: String::new(), valign: 'c' };
+    h.app.insert_chosen_matrix();
+    assert_eq!(h.latex(), "\\begin{bmatrix} &  & \\end{bmatrix}");
+    h.app.editor.set_latex("\\[\\]");
+    h.app.matrix = dialogs::MatrixChoice { rows: 2, cols: 2, kind: 7, columns: "r|l".into(), valign: 'b' };
+    h.app.insert_chosen_matrix();
+    assert_eq!(h.latex(), "\\begin{array}[b]{r|l} & \\\\  & \\end{array}");
+    // The toolbar entries open the dialogs.
+    h.app.show_delimiters = false;
+    h.app.apply(Action::DelimiterDialog);
+    assert!(h.app.show_delimiters);
+}
+
+#[test]
 fn the_latex_is_copied_with_one_key() {
     let mut h = Harness::new("");
     h.text("x^2");

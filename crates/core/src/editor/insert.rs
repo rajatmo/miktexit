@@ -20,6 +20,7 @@ impl Editor {
             "^" => self.insert_named("mathcircumflex", p.selection),
             name => self.insert_named(name, p.selection),
         }
+        self.fuse_big();
     }
 
     /// Replaces the name being typed (used by completion).
@@ -57,6 +58,7 @@ impl Editor {
         self.checkpoint();
         let selection = if self.in_text() { Row::new() } else { self.take_selection() };
         self.insert_named(name, selection);
+        self.fuse_big();
     }
 
     pub(super) fn insert_named(&mut self, name: &str, selection: Row) {
@@ -160,6 +162,47 @@ impl Editor {
         self.row_mut().insert(pos, Node::Delim { left: left.into(), right: right.into(), body });
         self.cursor.path.push(Step { node: pos, cell: 0 });
         self.cursor.pos = n;
+    }
+
+    /// Puts delimiters of a fixed size around the selection: `size` is
+    /// `big`, `Big`, `bigg` or `Bigg`, and a side given as `.` is left out.
+    pub fn insert_big_delimiters(&mut self, size: &str, left: &str, right: &str) {
+        self.pending = None;
+        self.checkpoint();
+        let body = self.take_selection();
+        let pos = self.cursor.pos;
+        let mut nodes = Row::new();
+        if left != "." {
+            nodes.push(Node::Sym(format!("{size}l{left}")));
+        }
+        let inside = pos + nodes.len() + body.len();
+        nodes.extend(body);
+        if right != "." {
+            nodes.push(Node::Sym(format!("{size}r{right}")));
+        }
+        self.row_mut().splice(pos..pos, nodes);
+        self.cursor.pos = inside;
+        self.anchor = None;
+    }
+
+    /// Inserts an `array` of the given size. `columns` is its column
+    /// specification (`l`, `c`, `r` and `|`), completed with centred
+    /// columns if it names too few; `valign` is `t` or `b` to align the
+    /// array's top or bottom row with the line.
+    pub fn insert_array(&mut self, rows: usize, cols: usize, valign: Option<char>, columns: &str) {
+        let cols = cols.max(1);
+        let mut spec: String = columns.chars().filter(|c| matches!(c, 'l' | 'c' | 'r' | '|')).collect();
+        let named = spec.chars().filter(|c| *c != '|').count();
+        spec.extend(std::iter::repeat_n('c', cols.saturating_sub(named)));
+        self.insert_matrix("array", rows, cols);
+        // `insert_matrix` put the cursor in the first cell of the new array.
+        let depth = self.cursor.path.len() - 1;
+        let step = self.cursor.path[depth];
+        let parent = self.cursor.path[..depth].to_vec();
+        if let Some(Node::Env { arg, .. }) = self.formula.row_at_mut(&parent).and_then(|r| r.get_mut(step.node)) {
+            let position = valign.filter(|v| matches!(v, 't' | 'b')).map(|v| format!("[{v}]")).unwrap_or_default();
+            *arg = Some(format!("{position}{{{spec}}}"));
+        }
     }
 
     /// Inserts a grid environment of the given size.

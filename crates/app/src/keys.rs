@@ -18,6 +18,10 @@ pub enum Action {
     LimitsSet(Option<bool>),
     /// Equation numbers on or off.
     Number,
+    /// Open the dialog for any pair of delimiters, at any size.
+    DelimiterDialog,
+    /// Open the dialog for a matrix of any size.
+    MatrixDialog,
     ToggleDisplay,
     /// Change the outer environment: `""` inline, `"display"`, or a name.
     Hull(&'static str),
