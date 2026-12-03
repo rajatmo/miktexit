@@ -344,7 +344,10 @@ impl App {
         self.panels_sized = now;
         let (size, maximized) = ctx.input(|i| {
             let v = i.viewport();
-            (v.inner_rect.map(|r| r.size()), v.maximized.unwrap_or(false) || v.fullscreen.unwrap_or(false))
+            // Wayland does not say where the window is, so there the size
+            // of the drawing area stands in.
+            let size = v.inner_rect.map_or(i.screen_rect().size(), |r| r.size());
+            (Some(size), v.maximized.unwrap_or(false) || v.fullscreen.unwrap_or(false))
         });
         if let (Some(size), false) = (size, maximized) {
             let width = (size.x + delta).max(520.0);

@@ -99,3 +99,47 @@ impl Clipboard for SystemClipboard {
         None
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use miktexit_render::{render, Options};
+
+    fn read(mime: &str) -> Vec<u8> {
+        let out = if tools()[0] == "wl-copy" {
+            Command::new("wl-paste").args(["--no-newline", "--type", mime]).output()
+        } else {
+            Command::new("xclip").args(["-selection", "clipboard", "-t", mime, "-o"]).output()
+        };
+        out.map(|o| o.stdout).unwrap_or_default()
+    }
+
+    /// Copies in every format and reads the clipboard back. Overwrites
+    /// the clipboard, so it only runs when asked:
+    /// `cargo test -p miktexit -- --ignored --nocapture`
+    #[test]
+    #[ignore = "needs TeX and a desktop session; overwrites the clipboard"]
+    fn every_format_reaches_the_clipboard() {
+        let rendered = render("\\[E=mc^{2}\\]", &Options::default()).expect("typeset");
+        let mut clipboard = SystemClipboard;
+        for (format, mime, magic) in [
+            (Format::Svg, "image/svg+xml", &b"<?xml"[..]),
+            (Format::Png, "image/png", &b"\x89PNG"[..]),
+            (Format::Jpeg, "image/jpeg", &b"\xFF\xD8"[..]),
+            (Format::Tiff, "image/tiff", &b"II"[..]),
+            (Format::Bmp, "image/bmp", &b"BM"[..]),
+            (Format::Pdf, "text/uri-list", &b"file:///"[..]),
+            (Format::Tex, "text/plain;charset=utf-8", &b"\\documentclass"[..]),
+        ] {
+            let said = clipboard.copy(&rendered, format).unwrap_or_else(|e| panic!("{format:?}: {e}"));
+            let got = read(mime);
+            println!("{format:?}: {said}; {} bytes as {mime}", got.len());
+            assert!(got.starts_with(magic), "{format:?} came back as {:?}", &got[..got.len().min(12)]);
+        }
+        // The copied picture can be opened again as an equation.
+        clipboard.copy(&rendered, Format::Png).expect("copy");
+        assert_eq!(miktexit_render::source::extract(&read("image/png")).as_deref(), Some("\\[E=mc^{2}\\]"));
+        clipboard.copy_text("x^2").expect("text");
+        assert_eq!(clipboard.paste_text().as_deref(), Some("x^2"));
+    }
+}
