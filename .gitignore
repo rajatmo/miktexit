@@ -1,0 +1,18 @@
+# Dependencies and build output
+node_modules/
+dist/
+target/
+
+# TeX intermediates
+*.aux
+*.log
+*.dvi
+*.xdv
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+
+# OS and editor
+Thumbs.db
+.vscode/
+.idea/
