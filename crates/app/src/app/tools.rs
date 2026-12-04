@@ -171,4 +171,5 @@ pub(super) const BAR: &[&[Slot]] = &[
 ];
 
 /// Sections of the symbol panel.
-pub(super) const SECTIONS: &[&str] = &["Greek", "Operators", "Relations", "Arrows", "Big operators", "Other", "Functions"];
+pub(super) const SECTIONS: &[&str] =
+    &["Greek", "Operators", "Relations", "Arrows", "Big operators", "Other", "Functions", "wasysym", "stmaryrd"];

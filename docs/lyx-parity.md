@@ -43,6 +43,7 @@ Out of scope, as they belong to LyX's documents and not to one equation: referen
 | Matrix dialog (`dialog-show mathmatrix`): rows, columns, kind, column alignment and lines, vertical alignment | Insert › Matrices › Any size and kind… |
 | `\hline`, and `\|` in an array's column specification | Drawn; no keys to edit them yet (see below) |
 | Macros from `\newcommand` and relatives | Read from the preamble, also `\def` with delimiters and `\let`; not editable in the formula (see below) |
+| Symbols of `lib/symbols`: AMS, mathtools, esint, wasysym, stmaryrd, italic capital Greek, `\not` | 663 names; all but ten text and delimiter commands are typeset by TeX in a test (`crates/render/tests/symbols.rs`). stmaryrd, wasysym, esint, mathdots and gensymb are loaded only for a formula that uses them. What Latin Modern Math lacks is drawn from New Computer Modern Math or STIX Two Math when TeX has them, and as its name otherwise |
 
 ## Open
 
@@ -94,20 +95,16 @@ LyX defines macros inside the document, shows them folded or unfolded, and edits
 
 ### Symbols
 
-LyX's `lib/symbols` has 1582 names; 611 are particle-physics macros. Outside those, about 480 have no entry here, so they are typeset correctly but drawn as their name in the editor:
+Of LyX's names outside the particle-physics macros, 80 have no entry, so they are typeset correctly but drawn as their name:
 
-- wasysym (112) and stmaryrd (about 112)
-- AMS negated relations (45): `\lneq`, `\nleqslant`, `\subsetneqq`, …
-- other AMS (28): `\lesseqgtr`, `\curlyeqprec`, `\lhd`, …
-- esint integrals (28): `\fint`, `\ointclockwise`, …
-- mathtools colons (14): `\coloneqq`, …
-- italic capital Greek (11): `\varGamma` …
-- `\not`, `\mod`, `\pod`, `\Join`, `\slash`, …
+- stmaryrd signs Unicode has no character for (about 45): `\Ydown`, `\minuso`, `\nnearrow`, `\llfloor`, `\trianglelefteqslant`, …
+- wasysym signs Unicode has no character for (about 17): `\HF`, `\octagon`, the APL characters, `\photon`, …; `\varint` and `\varoint`, which wasysym defines only when it may replace amsmath's integrals
+- mathtools colons made of two signs (8): `\coloneq`, `\Eqqcolon`, `\colonapprox`, …; `\sqiint`, `\dotsint`, `\idotsint`
+- building blocks: `\joinrel`, `\relbar`, `\Mapstochar`, `\arrownot`, …
 
-Each needs a table entry and a glyph in the math font. Size: M for the common families.
+LyX draws most of these by putting two glyphs over each other. Some entries here are the nearest Unicode sign, not the exact one (`\nleqslant` is drawn as ≰, `\varoplus` as ⊕). Size: S to M.
 
 ## Not compared yet
 
 - Up and Down (`Cursor::upDownInMath`) against `vertical_target`.
 - Whether every font key switches off when used inside its own font.
-- Glyph coverage of Latin Modern Math for the missing symbols.

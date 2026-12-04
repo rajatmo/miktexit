@@ -32,6 +32,9 @@ impl App {
         let is_arrow = |c: char| matches!(c as u32, 0x2190..=0x21FF | 0x27F5..=0x27FF);
         let is_greek = |c: char| matches!(c as u32, 0x0370..=0x03FF);
         let section_of = |s: &symbols::Symbol| match s.class {
+            // The two large packages have a section each, as in LyX.
+            _ if s.package == Some("wasysym") => 7,
+            _ if s.package == Some("stmaryrd") => 8,
             _ if is_greek(s.ch) => 0,
             Class::Bin => 1,
             Class::Rel if is_arrow(s.ch) => 3,
@@ -58,7 +61,7 @@ impl App {
                 let mut first = None;
                 let mut shown = 0;
                 ui.horizontal_wrapped(|ui| {
-                    for s in symbols::SYMBOLS.iter().filter(|s| usable(s) && s.name.to_lowercase().contains(&query)) {
+                    for s in symbols::all().filter(|s| usable(s) && s.name.to_lowercase().contains(&query)) {
                         first.get_or_insert(s.name);
                         shown += 1;
                         if cell(ui, s) {
@@ -98,7 +101,7 @@ impl App {
                             }
                             return;
                         }
-                        for s in symbols::SYMBOLS.iter().filter(|s| usable(s) && section_of(s) == i) {
+                        for s in symbols::all().filter(|s| usable(s) && section_of(s) == i) {
                             if cell(ui, s) {
                                 chosen = Some(s.name);
                             }

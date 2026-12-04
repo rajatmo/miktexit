@@ -95,12 +95,54 @@ impl Default for Options {
     }
 }
 
+/// Packages of rarer symbols, loaded only for a formula that uses one of
+/// them, as LyX does. In this order, and with these options, they load
+/// beside amsmath and each other.
+const SYMBOL_PACKAGES: &[(&str, &str)] = &[
+    ("stmaryrd", "\\usepackage{stmaryrd}"),
+    ("wasysym", "\\usepackage[nointegrals]{wasysym}"),
+    ("esint", "\\usepackage{esint}"),
+    ("mathdots", "\\usepackage{mathdots}"),
+    ("gensymb", "\\usepackage{gensymb}"),
+    // Not a package: LyX's name for a circumflex in math, which LyX also
+    // defines in the documents it writes.
+    ("mathcircumflex", "\\providecommand{\\mathcircumflex}{\\mbox{\\^{}}}"),
+];
+
+/// The lines loading the symbol packages these formulas need and neither
+/// the options nor the preamble load already.
+fn symbol_packages(formulas: &[String], opts: &Options) -> Vec<&'static str> {
+    let mut needed = std::collections::HashSet::new();
+    for formula in formulas {
+        // Every control word: a backslash and the letters after it.
+        for word in formula.split('\\').skip(1) {
+            let name: String = word.chars().take_while(char::is_ascii_alphabetic).collect();
+            if let Some(package) = miktexit_core::symbols::lookup(&name).and_then(|s| s.package) {
+                needed.insert(package);
+            }
+        }
+    }
+    SYMBOL_PACKAGES
+        .iter()
+        .filter(|(name, _)| {
+            needed.contains(name)
+                && !opts.packages.iter().any(|p| p == name)
+                && !opts.preamble.contains(&format!("{{{name}}}"))
+        })
+        .map(|(_, line)| *line)
+        .collect()
+}
+
 /// Builds the LaTeX document: one page per formula. Each formula must carry
 /// its own math delimiters (`\[...\]`, `$...$` or an environment).
 pub fn document(formulas: &[String], opts: &Options) -> String {
     let mut doc = String::from("\\documentclass{article}\n");
     for p in &opts.packages {
         doc.push_str(&format!("\\usepackage{{{p}}}\n"));
+    }
+    for line in symbol_packages(formulas, opts) {
+        doc.push_str(line);
+        doc.push('\n');
     }
     doc.push_str("\\pagestyle{empty}\n\\setlength{\\parindent}{0pt}\n");
     doc.push_str(&opts.preamble);

@@ -3,7 +3,7 @@
 use crate::engine::{Ink, Item, Layout};
 use crate::font::MathFont;
 use tiny_skia::{Color, FillRule, Paint, PathBuilder, Pixmap, Stroke, Transform};
-use ttf_parser::{GlyphId, OutlineBuilder};
+use ttf_parser::OutlineBuilder;
 
 /// Colours used for drawing, as RGBA.
 #[derive(Debug, Clone, Copy)]
@@ -82,12 +82,13 @@ pub fn draw(pixmap: &mut Pixmap, layout: &Layout, font: &MathFont, ox: f32, oy: 
     for item in &layout.items {
         match *item {
             Item::Glyph { id, x, y, size, ink } => {
-                let mut outline =
-                    Outline { builder: PathBuilder::new(), scale: size / font.upem, x: ox + x, y: oy + y };
-                if font.face().outline_glyph(GlyphId(id), &mut outline).is_none() {
-                    continue;
-                }
-                if let Some(path) = outline.builder.finish() {
+                // A glyph of a fallback font has its own scale, known only
+                // once it is found, so the outline is scaled afterwards.
+                let mut outline = Outline { builder: PathBuilder::new(), scale: 1.0, x: 0.0, y: 0.0 };
+                let Some(factor) = font.outline(id, &mut outline) else { continue };
+                let scale = size / font.upem * factor;
+                let place = Transform::from_scale(scale, scale).post_translate(ox + x, oy + y);
+                if let Some(path) = outline.builder.finish().and_then(|p| p.transform(place)) {
                     paint.set_color(palette.color(ink));
                     pixmap.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
                 }

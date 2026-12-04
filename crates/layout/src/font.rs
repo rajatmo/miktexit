@@ -168,7 +168,27 @@ pub struct MathFont {
     face: Face<'static>,
     data: &'static [u8],
     pub upem: f32,
+    /// Fonts asked for the characters the main font lacks, in order.
+    fallbacks: Vec<Fallback>,
 }
+
+/// A second font. Its glyphs are numbered after those of the fonts before
+/// it, so one number still names one glyph.
+struct Fallback {
+    face: Face<'static>,
+    data: &'static [u8],
+    /// The number its glyph 0 goes by.
+    base: u16,
+    /// Its design units in those of the main font.
+    scale: f32,
+}
+
+/// The math fonts looked for in the TeX installation: the first one found
+/// is the main font.
+const MAIN_FONTS: [&str; 3] = ["latinmodern-math.otf", "STIXTwoMath-Regular.otf", "texgyrepagella-math.otf"];
+/// Fonts with many more symbols, used for what the main font lacks. New
+/// Computer Modern comes first because it matches Latin Modern.
+const FALLBACK_FONTS: [&str; 2] = ["NewCMMath-Regular.otf", "STIXTwoMath-Regular.otf"];
 
 impl MathFont {
     /// Parses a font. The data is kept for the life of the program.
@@ -179,47 +199,70 @@ impl MathFont {
             return Err("font has no OpenType MATH table".into());
         }
         let upem = face.units_per_em() as f32;
-        Ok(MathFont { face, data, upem })
+        Ok(MathFont { face, data, upem, fallbacks: Vec::new() })
     }
 
-    /// Loads a math font from the TeX installation (MiKTeX or TeX Live).
+    /// Adds a font for the characters the fonts so far lack. Does nothing
+    /// if it cannot be read or its glyphs cannot be numbered any more.
+    pub fn add_fallback(&mut self, data: Vec<u8>) {
+        let data: &'static [u8] = Box::leak(data.into_boxed_slice());
+        let Ok(face) = Face::parse(data, 0) else { return };
+        let used = self.fallbacks.last().map_or(self.face.number_of_glyphs(), |f| f.base + f.face.number_of_glyphs());
+        if used.checked_add(face.number_of_glyphs()).is_none() {
+            return;
+        }
+        let scale = self.upem / face.units_per_em() as f32;
+        self.fallbacks.push(Fallback { face, data, base: used, scale });
+    }
+
+    /// Loads the math fonts from the TeX installation (MiKTeX or TeX Live).
     ///
-    /// Asking TeX where the font is takes a noticeable fraction of a
+    /// Asking TeX where the fonts are takes a noticeable fraction of a
     /// second, so the answer is remembered between runs.
     pub fn from_tex() -> Result<MathFont, String> {
-        let cache = cache_dir().map(|dir| dir.join("math-font-path.txt"));
-        if let Some(path) = cache.as_ref().and_then(|c| std::fs::read_to_string(c).ok()) {
-            if let Ok(data) = std::fs::read(path.trim()) {
-                if let Ok(font) = MathFont::from_bytes(data) {
-                    return Ok(font);
-                }
-            }
-        }
-        for name in ["latinmodern-math.otf", "STIXTwoMath-Regular.otf", "texgyrepagella-math.otf"] {
-            let mut cmd = Command::new("kpsewhich");
-            cmd.arg(name);
-            #[cfg(windows)]
-            {
-                use std::os::windows::process::CommandExt;
-                cmd.creation_flags(0x0800_0000);
-            }
-            let Ok(out) = cmd.output() else {
-                return Err(format!("`kpsewhich` was not found on PATH. miktexit needs {TEX}."));
-            };
-            let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            if !path.is_empty() {
-                let data = std::fs::read(&path).map_err(|e| format!("{path}: {e}"))?;
-                let font = MathFont::from_bytes(data)?;
-                if let Some(c) = &cache {
-                    if let Some(dir) = c.parent() {
-                        let _ = std::fs::create_dir_all(dir);
-                    }
-                    let _ = std::fs::write(c, &path);
-                }
+        let cache = cache_dir().map(|dir| dir.join("math-fonts.txt"));
+        if let Some(paths) = cache.as_ref().and_then(|c| std::fs::read_to_string(c).ok()) {
+            if let Some(font) = Self::from_paths(paths.lines()) {
                 return Ok(font);
             }
         }
-        Err(format!("no OpenType math font found in the TeX installation. {FONT_HINT}"))
+        let mut cmd = Command::new("kpsewhich");
+        cmd.args(MAIN_FONTS).args(FALLBACK_FONTS);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
+        }
+        let Ok(out) = cmd.output() else {
+            return Err(format!("`kpsewhich` was not found on PATH. miktexit needs {TEX}."));
+        };
+        // One line for each font that was found.
+        let found = String::from_utf8_lossy(&out.stdout).to_string();
+        let path_of = |name: &str| found.lines().map(str::trim).find(|l| l.replace('\\', "/").ends_with(&format!("/{name}")));
+        let Some(main) = MAIN_FONTS.iter().find_map(|n| path_of(n)) else {
+            return Err(format!("no OpenType math font found in the TeX installation. {FONT_HINT}"));
+        };
+        let mut paths = vec![main];
+        paths.extend(FALLBACK_FONTS.iter().filter_map(|n| path_of(n)).filter(|p| *p != main));
+        let font = Self::from_paths(paths.iter().copied()).ok_or_else(|| format!("{main}: cannot be read as a math font"))?;
+        if let Some(c) = &cache {
+            if let Some(dir) = c.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            let _ = std::fs::write(c, paths.join("\n"));
+        }
+        Ok(font)
+    }
+
+    /// The main font from the first path, the rest as fallbacks.
+    fn from_paths<'p>(mut paths: impl Iterator<Item = &'p str>) -> Option<MathFont> {
+        let mut font = MathFont::from_bytes(std::fs::read(paths.next()?.trim()).ok()?).ok()?;
+        for path in paths {
+            if let Ok(data) = std::fs::read(path.trim()) {
+                font.add_fallback(data);
+            }
+        }
+        Some(font)
     }
 
     /// The raw font file, for sharing the font with a UI toolkit.
@@ -227,8 +270,29 @@ impl MathFont {
         self.data
     }
 
+    /// The files of the fallback fonts, in the order they are asked.
+    pub fn fallback_data(&self) -> Vec<&'static [u8]> {
+        self.fallbacks.iter().map(|f| f.data).collect()
+    }
+
     pub fn face(&self) -> &Face<'static> {
         &self.face
+    }
+
+    /// The fallback font a glyph number belongs to, if it is not the main
+    /// font's, with the glyph's number in that font.
+    fn fallback(&self, id: u16) -> Option<(&Fallback, GlyphId)> {
+        self.fallbacks.iter().rev().find(|f| id >= f.base).map(|f| (f, GlyphId(id - f.base)))
+    }
+
+    /// Feeds a glyph's outline to `builder`. Returns the factor from its
+    /// coordinates to the main font's design units, or `None` if the glyph
+    /// has no outline.
+    pub fn outline(&self, id: u16, builder: &mut dyn ttf_parser::OutlineBuilder) -> Option<f32> {
+        match self.fallback(id) {
+            Some((f, gid)) => f.face.outline_glyph(gid, builder).map(|_| f.scale),
+            None => self.face.outline_glyph(GlyphId(id), builder).map(|_| 1.0),
+        }
     }
 
     fn math(&self) -> math::Table<'static> {
@@ -240,10 +304,21 @@ impl MathFont {
     }
 
     pub fn glyph_id(&self, ch: char) -> Option<u16> {
-        self.face.glyph_index(ch).map(|g| g.0)
+        self.face
+            .glyph_index(ch)
+            .map(|g| g.0)
+            .or_else(|| self.fallbacks.iter().find_map(|f| f.face.glyph_index(ch).map(|g| f.base + g.0)))
     }
 
     pub fn metrics(&self, id: u16) -> GlyphMetrics {
+        if let Some((f, gid)) = self.fallback(id) {
+            let advance = f.face.glyph_hor_advance(gid).unwrap_or(0) as f32 * f.scale;
+            let (height, depth, x_min, x_max) = match f.face.glyph_bounding_box(gid) {
+                Some(b) => (b.y_max as f32 * f.scale, -(b.y_min as f32) * f.scale, b.x_min as f32 * f.scale, b.x_max as f32 * f.scale),
+                None => (0.0, 0.0, 0.0, advance),
+            };
+            return GlyphMetrics { id, advance, height, depth, x_min, x_max, italic: 0.0 };
+        }
         let gid = GlyphId(id);
         let advance = self.face.glyph_hor_advance(gid).unwrap_or(0) as f32;
         let (height, depth, x_min, x_max) = match self.face.glyph_bounding_box(gid) {
@@ -261,6 +336,9 @@ impl MathFont {
 
     /// Horizontal position at which an accent attaches to this glyph.
     pub fn accent_attachment(&self, id: u16) -> Option<f32> {
+        if self.fallback(id).is_some() {
+            return None;
+        }
         self.math()
             .glyph_info
             .and_then(|i| i.top_accent_attachments)
@@ -271,11 +349,15 @@ impl MathFont {
     /// The font's display-size version of a large operator.
     pub fn display_operator(&self, id: u16) -> u16 {
         let min = self.constants().display_operator_min_height() as f32;
-        let Some(variants) = self.math().variants else { return id };
-        let Some(con) = variants.vertical_constructions.get(GlyphId(id)) else { return id };
+        let (math, base, gid) = match self.fallback(id) {
+            Some((f, gid)) => (f.face.tables().math, f.base, gid),
+            None => (Some(self.math()), 0, GlyphId(id)),
+        };
+        let Some(variants) = math.and_then(|m| m.variants) else { return id };
+        let Some(con) = variants.vertical_constructions.get(gid) else { return id };
         let mut best = id;
         for v in con.variants {
-            best = v.variant_glyph.0;
+            best = base + v.variant_glyph.0;
             let m = self.metrics(best);
             if m.height + m.depth >= min {
                 break;
@@ -297,6 +379,9 @@ impl MathFont {
         };
         let single = |g: u16| Stretched { pieces: vec![Piece { id: g, offset: 0.0 }], extent: extent_of(g) };
 
+        if self.fallback(id).is_some() {
+            return single(id);
+        }
         let Some(variants) = self.math().variants else { return single(id) };
         let table = if vertical { variants.vertical_constructions } else { variants.horizontal_constructions };
         let Some(con) = table.get(GlyphId(id)) else { return single(id) };

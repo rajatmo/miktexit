@@ -199,8 +199,13 @@ impl App {
             // Let the UI font show math glyphs in the symbol panel.
             let mut fonts = egui::FontDefinitions::default();
             fonts.font_data.insert("math".into(), egui::FontData::from_static(f.data()));
+            let mut names = vec!["math".to_string()];
+            for (i, data) in f.fallback_data().into_iter().enumerate() {
+                names.push(format!("math-{}", i + 2));
+                fonts.font_data.insert(names[i + 1].clone(), egui::FontData::from_static(data));
+            }
             for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
-                fonts.families.entry(family).or_default().push("math".into());
+                fonts.families.entry(family).or_default().extend(names.iter().cloned());
             }
             ctx.set_fonts(fonts);
         }

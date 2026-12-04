@@ -706,7 +706,7 @@ fn macros_are_read_from_latex_and_offered_for_completion() {
     ed.set_latex(r"\pow[3]{x}+\pair{a}{b}");
     assert_eq!(write_row(ed.formula().body()), r"\pow[3]{x}+\pair{a}{b}");
     assert_eq!(ed.formula().body()[0].cell_count(), 2);
-    assert_eq!(ed.complete("no", 2), ["norm", "notin"]);
+    assert_eq!(ed.complete("no", 2), ["norm", "not"]);
     assert_eq!(ed.complete("pa", 2), ["pair", "partial"]);
     // The user's own macro comes before a shorter built-in name.
     assert_eq!(ed.complete("p", 3), ["pow", "pair", "pi"]);

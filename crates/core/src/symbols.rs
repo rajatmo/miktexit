@@ -4,6 +4,8 @@
 //! character an OpenType math font draws it with, plus the TeX atom class
 //! that decides the spacing around it.
 
+mod more;
+
 /// TeX atom classes, used for inter-atom spacing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Class {
@@ -70,6 +72,11 @@ const fn ams(mut s: Symbol) -> Symbol {
     s.package = Some("amssymb");
     s
 }
+/// A symbol of a package that is loaded only when the symbol is used.
+const fn pk(mut s: Symbol, package: &'static str) -> Symbol {
+    s.package = Some(package);
+    s
+}
 const fn amsmath(mut s: Symbol) -> Symbol {
     s.package = Some("amsmath");
     s
@@ -111,17 +118,19 @@ pub static SYMBOLS: &[Symbol] = &[
     ams(ord("blacktriangle", '▲')), ams(ord("blacktriangledown", '▼')),
     ams(ord("diagup", '╱')), ams(ord("diagdown", '╲')),
     ord("dag", '†'), ord("ddag", '‡'), ord("S", '§'), ord("P", '¶'),
-    ord("pounds", '£'), ord("copyright", '©'), ord("degree", '°'),
-    ord("backslash", '\\'), ord("textbackslash", '\\'), ord("mathcircumflex", '^'),
+    ord("pounds", '£'), ord("copyright", '©'), pk(ord("degree", '°'), "gensymb"),
+    ord("backslash", '\\'), ord("textbackslash", '\\'), pk(ord("mathcircumflex", '^'), "mathcircumflex"),
     ord("textasciicircum", '^'), ord("textasciitilde", '~'),
     ord("textless", '<'), ord("textgreater", '>'), ord("textbar", '|'),
     ord("vert", '|'), ord("Vert", '‖'), ord("|", '‖'),
+    // Drawn over the sign that follows it; the layout knows it by name.
+    rel("not", '/'),
     // --- Dots (inner atoms) -------------------------------------------------
     inner("ldots", '…'), inner("cdots", '⋯'), inner("dots", '…'),
     amsmath(inner("dotsc", '…')), amsmath(inner("dotsb", '⋯')),
     amsmath(inner("dotsm", '⋯')), amsmath(inner("dotsi", '⋯')),
     amsmath(inner("dotso", '…')), ord("vdots", '⋮'), inner("ddots", '⋱'),
-    inner("iddots", '⋰'),
+    pk(inner("iddots", '⋰'), "mathdots"),
     // --- Binary operators ---------------------------------------------------
     bin("pm", '±'), bin("mp", '∓'), bin("times", '×'), bin("div", '÷'),
     bin("cdot", '⋅'), bin("ast", '∗'), bin("star", '⋆'), bin("circ", '∘'),
@@ -216,7 +225,7 @@ pub static SYMBOLS: &[Symbol] = &[
     bigop("bigotimes", '⨂'), bigop("bigodot", '⨀'), bigop("biguplus", '⨄'),
     integral("int", '∫'), integral("oint", '∮'), integral("smallint", '∫'),
     amsmath(integral("iint", '∬')), amsmath(integral("iiint", '∭')),
-    amsmath(integral("iiiint", '⨌')), integral("oiint", '∯'),
+    amsmath(integral("iiiint", '⨌')), pk(integral("oiint", '∯'), "esint"),
     // --- Delimiters ---------------------------------------------------------
     open("lbrace", '{'), close("rbrace", '}'), open("{", '{'), close("}", '}'),
     open("langle", '⟨'), close("rangle", '⟩'), open("lceil", '⌈'),
@@ -246,13 +255,18 @@ pub static FUNCTIONS: &[(&str, bool)] = &[
     ("bmod", false),
 ];
 
+/// Every symbol: the common ones first, then the rarer ones.
+pub fn all() -> impl Iterator<Item = &'static Symbol> {
+    SYMBOLS.iter().chain(more::MORE)
+}
+
 /// Looks up a symbol by command name (without the backslash).
 pub fn lookup(name: &str) -> Option<&'static Symbol> {
     use std::collections::HashMap;
     use std::sync::OnceLock;
     static INDEX: OnceLock<HashMap<&'static str, &'static Symbol>> = OnceLock::new();
     INDEX
-        .get_or_init(|| SYMBOLS.iter().map(|s| (s.name, s)).collect())
+        .get_or_init(|| all().map(|s| (s.name, s)).collect())
         .get(name)
         .copied()
 }
@@ -281,7 +295,7 @@ mod tests {
     #[test]
     fn names_are_unique() {
         let mut seen = std::collections::HashSet::new();
-        for s in SYMBOLS {
+        for s in all() {
             assert!(seen.insert(s.name), "duplicate symbol {}", s.name);
         }
     }

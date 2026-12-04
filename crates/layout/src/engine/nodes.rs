@@ -128,6 +128,18 @@ impl Engine<'_> {
             return bx.with_class(Class::Ord);
         }
 
+        if name == "not" {
+            // As in TeX: a slash that takes no room, so it lies over the
+            // sign that follows.
+            let mut bx = self.char_glyph('/', ctx.style, Ink::Normal).with_class(Class::Rel);
+            let over = self.size(ctx.style) * 0.14;
+            for it in &mut bx.items {
+                it.shift(over, 0.0);
+            }
+            bx.w = 0.0;
+            bx.single_glyph = false;
+            return bx;
+        }
         if let Some(sym) = symbols::lookup(name) {
             let ch = match sym.ch {
                 c if ('α'..='ω').contains(&c) || "ϵϑϰϕϱϖ∂".contains(c) => {

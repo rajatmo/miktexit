@@ -259,7 +259,7 @@ impl Editor {
             .iter()
             .map(|c| c.name)
             .chain(symbols::FUNCTIONS.iter().map(|f| f.0))
-            .chain(symbols::SYMBOLS.iter().map(|s| s.name))
+            .chain(symbols::all().map(|s| s.name))
             .chain(commands::ENVIRONMENTS.iter().map(|e| e.0))
             .chain(commands::TEXT_COMMANDS.iter().copied());
         for n in names {

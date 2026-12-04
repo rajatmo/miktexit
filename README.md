@@ -38,6 +38,7 @@ On Windows:
 
 - Windows 10 or 11
 - [MiKTeX](https://miktex.org) on PATH, with the `lm-math` package (no other TeX distribution is supported on Windows)
+- Optional: the `newcomputermodern` and `stix2-otf` packages, for drawing rarer symbols in the editor (see Symbols below)
 
 On Linux:
 
@@ -49,6 +50,8 @@ On Debian and Ubuntu that is:
 ```sh
 sudo apt install texlive-latex-extra texlive-fonts-recommended dvisvgm fonts-lmodern wl-clipboard xclip poppler-utils
 ```
+
+`texlive-science` adds the stmaryrd symbols, and `texlive-fonts-extra` the two optional fonts named above.
 
 - Rust, to build
 
@@ -131,6 +134,12 @@ The keys follow LyX's math editor, and the aim is full parity with it: [docs/lyx
 | Math inside `\text` | Ctrl+M |
 
 After Alt+M the app shows what each following key does. Backspace on a whole structure selects it first and deletes it on the second press. Editing the LaTeX pane updates the editor, and the other way round. LaTeX the editor does not understand is kept as it is, and shown in red once TeX has rejected it; a command that a package in the preamble defines is drawn as its name.
+
+### Symbols
+
+The editor knows the 663 symbol names of LyX's math editor that have a Unicode character, among them those of amssymb, mathtools, esint, wasysym and stmaryrd; the Symbols panel has a section for each of the last two. The packages stmaryrd, wasysym, esint, mathdots and gensymb are loaded only for an equation that uses one of their symbols, so nothing has to be added to the preamble.
+
+Latin Modern Math, the editor's font, has about two thirds of these signs. The rest are drawn from New Computer Modern Math or STIX Two Math if TeX has them, and as their name if not; the typeset result is right either way. The fonts are looked for once: after installing them, delete `math-fonts.txt` in `%LOCALAPPDATA%\miktexit` (`~/.cache/miktexit` on Linux).
 
 ## Preamble and macros
 
