@@ -180,7 +180,11 @@ impl App {
                 let image = image * fit;
                 let row_h = image.y + 26.0;
                 let (rect, response) = ui.allocate_exact_size(Vec2::new(width, row_h), Sense::click());
-                let hovered = response.hovered();
+                // Whether the pointer is over the row is asked of its place,
+                // not of the row: the remove button lies on top of it and
+                // takes the hover, and a button that is only there while
+                // the row is hovered would then come and go every frame.
+                let hovered = ui.rect_contains_pointer(rect);
                 if hovered {
                     ui.painter().rect_filled(rect, 6.0, ui.visuals().widgets.hovered.weak_bg_fill);
                 }
@@ -205,6 +209,7 @@ impl App {
                         remove = Some(*index);
                     }
                 }
+                let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
                 if response.on_hover_text(entry.latex.trim()).clicked() && remove.is_none() {
                     load = Some(entry.latex.clone());
                 }

@@ -31,6 +31,8 @@ struct Harness {
     app: App,
     time: f64,
     clipboard: MemoryClipboard,
+    /// The mouse cursor and the number of things drawn in the last frame.
+    seen: (egui::CursorIcon, usize),
 }
 
 const NONE: Modifiers = Modifiers::NONE;
@@ -52,7 +54,7 @@ impl Harness {
         // Start from the bare window: the tests open panels themselves.
         app.settings.history = false;
         app.settings.preview = false;
-        let mut h = Harness { ctx, app, time: 0.0, clipboard };
+        let mut h = Harness { ctx, app, time: 0.0, clipboard, seen: (egui::CursorIcon::Default, 0) };
         // A few frames to lay out and give the canvas keyboard focus.
         for _ in 0..3 {
             h.frame(Vec::new(), NONE);
@@ -71,7 +73,8 @@ impl Harness {
             ..Default::default()
         };
         let app = &mut self.app;
-        let _ = self.ctx.run(input, |ctx| app.ui(ctx));
+        let out = self.ctx.run(input, |ctx| app.ui(ctx));
+        self.seen = (out.platform_output.cursor_icon, out.shapes.len());
     }
 
     fn key(&mut self, key: Key, modifiers: Modifiers) {
@@ -319,6 +322,34 @@ fn side_panels_are_off_until_ticked() {
     // Ctrl+H toggles the history.
     h.key(Key::H, ctrl());
     assert!(!h.app.settings.history);
+}
+
+/// With the pointer at rest anywhere on a history entry, every frame looks
+/// the same: nothing comes and goes, and the mouse cursor stays as it is.
+#[test]
+fn hovering_a_history_entry_is_steady() {
+    let mut h = Harness::new("a+b");
+    h.key(Key::N, ctrl());
+    h.text("c");
+    h.key(Key::H, ctrl());
+    assert!(h.app.settings.history && h.app.history.entries().len() == 1);
+    let mut over_entry = 0;
+    for y in (70..220).step_by(6) {
+        for x in (6..330).step_by(6) {
+            let at = Pos2::new(x as f32, y as f32);
+            // Long enough for a tooltip to have come up.
+            for _ in 0..60 {
+                h.frame(vec![Event::PointerMoved(at)], NONE);
+            }
+            let settled = h.seen;
+            for _ in 0..6 {
+                h.frame(vec![Event::PointerMoved(at)], NONE);
+                assert_eq!(h.seen, settled, "the window keeps changing with the pointer at {at:?}");
+            }
+            over_entry += usize::from(settled.0 == egui::CursorIcon::PointingHand);
+        }
+    }
+    assert!(over_entry > 20, "the pointer was over the entry at {over_entry} places only");
 }
 
 #[test]
