@@ -89,17 +89,17 @@ sh installer/appimage/build.sh
 builds `dist/miktexit-<version>-x86_64.AppImage` (the script's header says where to get `appimagetool`). It holds the two programs and does not bundle TeX. Run it to open the editor; `--cli` as the first argument runs `miktexit-cli`:
 
 ```sh
-./miktexit-0.3.0-x86_64.AppImage --cli render 'E=mc^2' --out eq.png
+./miktexit-0.4.0-x86_64.AppImage --cli render 'E=mc^2' --out eq.png
 ```
 
 An AppImage is a single file, so nothing adds it to the applications menu. It can do that itself, and undo it:
 
 ```sh
-./miktexit-0.3.0-x86_64.AppImage --install-desktop-entry
+./miktexit-0.4.0-x86_64.AppImage --install-desktop-entry
 ```
 
 ```sh
-./miktexit-0.3.0-x86_64.AppImage --remove-desktop-entry
+./miktexit-0.4.0-x86_64.AppImage --remove-desktop-entry
 ```
 
 Both are built by GitHub Actions on every push, and published as a release when a tag `v<version>` is pushed. The MSI is signed there when the repository has the secrets `SIGNING_PFX_BASE64` and `SIGNING_PASSWORD`.

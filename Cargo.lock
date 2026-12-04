@@ -2002,7 +2002,7 @@ dependencies = [
 
 [[package]]
 name = "miktexit"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "clipboard-win",
  "eframe",
@@ -2018,18 +2018,18 @@ dependencies = [
 
 [[package]]
 name = "miktexit-cli"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "miktexit-embed",
 ]
 
 [[package]]
 name = "miktexit-core"
-version = "0.3.0"
+version = "0.4.0"
 
 [[package]]
 name = "miktexit-embed"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "miktexit-core",
  "miktexit-render",
@@ -2037,7 +2037,7 @@ dependencies = [
 
 [[package]]
 name = "miktexit-layout"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "miktexit-core",
  "miktexit-render",
@@ -2047,7 +2047,7 @@ dependencies = [
 
 [[package]]
 name = "miktexit-render"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "image",
  "miktexit-core",
