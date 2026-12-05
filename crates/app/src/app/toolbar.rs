@@ -78,14 +78,14 @@ impl App {
                         Slot::One(t) => {
                             let Some(texture) = icons.get(t.icon) else { continue };
                             let tip = if t.keys.is_empty() { t.tip.to_string() } else { format!("{}\n{}", t.tip, t.keys) };
-                            if Self::icon_button(ui, texture, false).on_hover_text(tip).clicked() {
+                            if Self::icon_button(ui, texture, false).on_hover_text_at_pointer(tip).clicked() {
                                 chosen = Some(t);
                             }
                         }
                         Slot::Many { icon, tip, items } => {
                             let Some(texture) = icons.get(icon) else { continue };
                             let id = ui.make_persistent_id(*tip);
-                            let response = Self::icon_button(ui, texture, true).on_hover_text(*tip);
+                            let response = Self::icon_button(ui, texture, true).on_hover_text_at_pointer(*tip);
                             if response.clicked() {
                                 ui.memory_mut(|m| m.toggle_popup(id));
                             }
@@ -97,7 +97,7 @@ impl App {
                                         let Some(texture) = icons.get(t.icon) else { continue };
                                         let tip =
                                             if t.keys.is_empty() { t.tip.to_string() } else { format!("{}\n{}", t.tip, t.keys) };
-                                        if Self::icon_button(ui, texture, false).on_hover_text(tip).clicked() {
+                                        if Self::icon_button(ui, texture, false).on_hover_text_at_pointer(tip).clicked() {
                                             chosen = Some(t);
                                         }
                                     }
@@ -116,7 +116,7 @@ impl App {
                     ("− Row", "Delete this row  (Alt+M W D)", Action::RowDelete),
                     ("− Col", "Delete this column  (Alt+M C D)", Action::ColumnDelete),
                 ] {
-                    if ui.add(egui::Button::new(label).frame(false)).on_hover_text(tip).clicked() {
+                    if ui.add(egui::Button::new(label).frame(false)).on_hover_text_at_pointer(tip).clicked() {
                         grid_action = Some(action);
                     }
                 }

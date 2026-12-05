@@ -153,7 +153,7 @@ impl App {
             }
             ui.menu_button("Copy equation as", |ui| {
                 for f in Format::ALL {
-                    if ui.button(f.label()).on_hover_text(f.description()).clicked() {
+                    if ui.button(f.label()).on_hover_text_at_pointer(f.description()).clicked() {
                         menu_format = Some(f);
                         ui.close_menu();
                     }

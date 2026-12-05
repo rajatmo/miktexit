@@ -64,6 +64,7 @@ impl App {
         let changed = self.preamble_draft.trim() != self.preamble;
         let (mut apply, mut revert, mut keep) = (false, false, false);
         egui::Window::new("Preamble and macros")
+            .collapsible(false)
             .open(&mut open)
             .default_width(540.0)
             .default_height(400.0)
@@ -109,7 +110,7 @@ impl App {
                 ui.horizontal(|ui| {
                     apply |= ui
                         .add_enabled(changed, egui::Button::new("Apply"))
-                        .on_hover_text("Ctrl+Enter")
+                        .on_hover_text_at_pointer("Ctrl+Enter")
                         .clicked();
                     revert = ui.add_enabled(changed, egui::Button::new("Revert")).clicked();
                     if self.preamble_borrowed && ui.button("Keep as my preamble").clicked() {

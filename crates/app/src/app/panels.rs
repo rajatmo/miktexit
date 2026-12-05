@@ -12,7 +12,7 @@ impl App {
         ui.horizontal(|ui| {
             ui.strong(title);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add(egui::Button::new("×").frame(false)).on_hover_text("Close this panel").clicked() {
+                if ui.add(egui::Button::new("×").frame(false)).on_hover_text_at_pointer("Close this panel").clicked() {
                     open = false;
                 }
             });
@@ -30,7 +30,8 @@ impl App {
         );
         let query = self.symbol_search.trim().trim_start_matches('\\').to_lowercase();
         let is_arrow = |c: char| matches!(c as u32, 0x2190..=0x21FF | 0x27F5..=0x27FF);
-        let is_greek = |c: char| matches!(c as u32, 0x0370..=0x03FF);
+        // U+03F6 is in the Greek block, but is the relation `\backepsilon`.
+        let is_greek = |c: char| matches!(c as u32, 0x0370..=0x03F5 | 0x1D6E2..=0x1D71B);
         let section_of = |s: &symbols::Symbol| match s.class {
             // The two large packages have a section each, as in LyX.
             _ if s.package == Some("wasysym") => 7,
@@ -46,11 +47,14 @@ impl App {
             s.name.chars().all(|c| c.is_ascii_alphabetic())
                 && self.font.as_ref().is_ok_and(|f| f.glyph_id(s.ch).is_some())
         };
+        // Drawn in the math font, lowercase Greek slanted, as TeX sets it.
+        let family = if self.font.is_ok() { egui::FontFamily::Name(MATH_FAMILY.into()) } else { egui::FontFamily::Proportional };
         let cell = |ui: &mut egui::Ui, s: &symbols::Symbol| {
-            let button = egui::Button::new(egui::RichText::new(s.ch.to_string()).size(18.0))
+            let shown = egui::RichText::new(math_italic(s.ch).to_string()).font(egui::FontId::new(18.0, family.clone()));
+            let button = egui::Button::new(shown)
                 .frame(false)
                 .min_size(Vec2::new(30.0, 30.0));
-            ui.add(button).on_hover_text(format!("\\{}", s.name)).clicked()
+            ui.add(button).on_hover_text_at_pointer(format!("\\{}", s.name)).clicked()
         };
         let mut chosen: Option<&'static str> = None;
 
@@ -205,12 +209,12 @@ impl App {
                 );
                 if hovered {
                     let x = Rect::from_min_size(rect.right_top() + Vec2::new(-24.0, 4.0), Vec2::splat(20.0));
-                    if ui.put(x, egui::Button::new("×").frame(false)).on_hover_text("Remove from history").clicked() {
+                    if ui.put(x, egui::Button::new("×").frame(false)).on_hover_text_at_pointer("Remove from history").clicked() {
                         remove = Some(*index);
                     }
                 }
                 let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
-                if response.on_hover_text(entry.latex.trim()).clicked() && remove.is_none() {
+                if response.on_hover_text_at_pointer(entry.latex.trim()).clicked() && remove.is_none() {
                     load = Some(entry.latex.clone());
                 }
             }
@@ -283,7 +287,7 @@ impl App {
                     let grip = ui.interact(shown.expand(6.0), ui.id().with("drag-out"), Sense::drag());
                     drag_out = grip.drag_started();
                     grip.on_hover_cursor(egui::CursorIcon::Grab)
-                        .on_hover_text(format!("Drag into another program, as {}", self.settings.drag.label()));
+                        .on_hover_text_at_pointer(format!("Drag into another program, as {}", self.settings.drag.label()));
                 }
             }
         }
@@ -291,5 +295,22 @@ impl App {
         if drag_out {
             self.drag_out();
         }
+    }
+}
+
+/// The slanted form of a lowercase Greek letter, which is how TeX sets it
+/// in math; any other character as it is.
+fn math_italic(ch: char) -> char {
+    let at = |code: u32| char::from_u32(code).unwrap_or(ch);
+    match ch {
+        'α'..='ω' => at(0x1D6FC + (ch as u32 - 'α' as u32)),
+        'ϵ' => at(0x1D716),
+        'ϑ' => at(0x1D717),
+        'ϰ' => at(0x1D718),
+        'ϕ' => at(0x1D719),
+        'ϱ' => at(0x1D71A),
+        'ϖ' => at(0x1D71B),
+        '∂' => at(0x1D715),
+        _ => ch,
     }
 }

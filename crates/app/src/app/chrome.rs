@@ -58,7 +58,7 @@ impl App {
                 ("Display", "On its own line:  \\[…\\]", Hull::Display),
                 ("Align", "Several lines aligned at &:  align*", Hull::Env("align*".into())),
             ] {
-                if ui.selectable_label(hull == value, label).on_hover_text(tip).clicked() {
+                if ui.selectable_label(hull == value, label).on_hover_text_at_pointer(tip).clicked() {
                     self.editor.set_hull(value);
                     self.focus_canvas = true;
                 }
@@ -70,7 +70,7 @@ impl App {
             }
             ui.add_space(14.0);
             ui.weak("Size");
-            ui.add(egui::DragValue::new(&mut self.settings.export_pt).range(6.0..=144.0).speed(0.5).suffix(" pt")).on_hover_text(
+            ui.add(egui::DragValue::new(&mut self.settings.export_pt).range(6.0..=144.0).speed(0.5).suffix(" pt")).on_hover_text_at_pointer(
                 "Font size of copied and saved equations.\n36 pt suits slides; 10 to 12 pt matches document text.",
             );
             ui.add_space(10.0);
@@ -98,7 +98,7 @@ impl App {
                     if crate::dragout::AVAILABLE {
                         ui.menu_button("Dragging out gives", |ui| {
                             for f in [Format::Svg, Format::Pdf, Format::Png, Format::Jpeg, Format::Eps] {
-                                if ui.radio_value(&mut self.settings.drag, f, f.label()).on_hover_text(f.description()).clicked() {
+                                if ui.radio_value(&mut self.settings.drag, f, f.label()).on_hover_text_at_pointer(f.description()).clicked() {
                                     ui.close_menu();
                                 }
                             }
@@ -107,14 +107,14 @@ impl App {
                 });
                 if ui
                     .add(egui::Button::new("Save PDF…"))
-                    .on_hover_text("Save the typeset equation  (Ctrl+S)")
+                    .on_hover_text_at_pointer("Save the typeset equation  (Ctrl+S)")
                     .clicked()
                 {
                     self.save_as(Format::Pdf);
                 }
                 if ui
                     .add(egui::Button::new("Copy LaTeX"))
-                    .on_hover_text("Copy the LaTeX of the equation, with its delimiters  (Ctrl+Shift+L)")
+                    .on_hover_text_at_pointer("Copy the LaTeX of the equation, with its delimiters  (Ctrl+Shift+L)")
                     .clicked()
                 {
                     self.copy_latex();
@@ -123,12 +123,12 @@ impl App {
                 let primary = |text: &str| egui::Button::new(egui::RichText::new(text).color(Color32::WHITE)).fill(ACCENT);
                 let file = self.session.as_ref().map(|s| s.file_name());
                 let copy = if file.is_some() { egui::Button::new("Copy SVG") } else { primary("Copy SVG") };
-                if ui.add(copy).on_hover_text("Copy the typeset equation  (Ctrl+Shift+C)").clicked() {
+                if ui.add(copy).on_hover_text_at_pointer("Copy the typeset equation  (Ctrl+Shift+C)").clicked() {
                     self.copy_as(Format::Svg);
                 }
                 if let Some(file) = file {
                     let tip = format!("Write the equation to {file} and return.\nClose the window to cancel.");
-                    if ui.add(primary("Done")).on_hover_text(tip).clicked() {
+                    if ui.add(primary("Done")).on_hover_text_at_pointer(tip).clicked() {
                         self.finish_session(ui.ctx());
                     }
                 }
@@ -140,11 +140,11 @@ impl App {
     /// while it is on. `initial` is the colour it starts with.
     fn colour_control(ui: &mut egui::Ui, label: &str, tip: &str, colour: &mut Option<[u8; 3]>, initial: [u8; 3]) {
         let mut on = colour.is_some();
-        if ui.checkbox(&mut on, label).on_hover_text(tip).changed() {
+        if ui.checkbox(&mut on, label).on_hover_text_at_pointer(tip).changed() {
             *colour = on.then_some(initial);
         }
         if let Some(rgb) = colour {
-            ui.color_edit_button_srgb(rgb).on_hover_text(tip);
+            ui.color_edit_button_srgb(rgb).on_hover_text_at_pointer(tip);
         }
     }
 
@@ -174,7 +174,7 @@ impl App {
                         let label = egui::Label::new(egui::RichText::new(first).color(ui.visuals().error_fg_color))
                             .truncate()
                             .sense(Sense::click());
-                        if ui.add(label).on_hover_text("Click to see the LaTeX error").clicked() {
+                        if ui.add(label).on_hover_text_at_pointer("Click to see the LaTeX error").clicked() {
                             open_preview = true;
                         }
                     }
@@ -196,6 +196,7 @@ impl App {
     pub(super) fn shortcuts_window(&mut self, ctx: &egui::Context) {
         let mut open = self.show_shortcuts;
         egui::Window::new("Keyboard shortcuts")
+            .collapsible(false)
             .open(&mut open)
             .default_width(620.0)
             .default_height(440.0)
@@ -207,12 +208,20 @@ impl App {
                 for (title, rows) in keys::REFERENCE {
                     ui.add_space(6.0);
                     ui.strong(*title);
+                    // Every table is equally wide, so that the stripes of
+                    // one do not end short of the next one's. A fixed
+                    // width: one taken from the window would make the
+                    // window grow with every frame.
+                    let rest = 440.0;
                     egui::Grid::new(*title).num_columns(2).min_col_width(215.0).spacing([18.0, 4.0]).striped(true).show(
                         ui,
                         |ui| {
                             for (k, what) in *rows {
                                 ui.label(egui::RichText::new(*k).monospace());
-                                ui.label(*what);
+                                ui.horizontal(|ui| {
+                                    ui.set_min_width(rest);
+                                    ui.label(*what);
+                                });
                                 ui.end_row();
                             }
                         },

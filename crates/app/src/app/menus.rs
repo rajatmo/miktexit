@@ -12,7 +12,7 @@ impl App {
                 }
                 if ui
                     .add(egui::Button::new("Open…").shortcut_text("Ctrl+O"))
-                    .on_hover_text("Open the equation in a picture made by miktexit, or a LaTeX file.\nA file can also be dropped on the window.")
+                    .on_hover_text_at_pointer("Open the equation in a picture made by miktexit, or a LaTeX file.\nA file can also be dropped on the window.")
                     .clicked()
                 {
                     ui.close_menu();
@@ -147,7 +147,7 @@ impl App {
     pub(super) fn format_menu(&mut self, ui: &mut egui::Ui, copy: bool) {
         for f in Format::ALL {
             let label = if copy { f.label().to_string() } else { format!("{}…", f.label()) };
-            if ui.button(label).on_hover_text(f.description()).clicked() {
+            if ui.button(label).on_hover_text_at_pointer(f.description()).clicked() {
                 ui.close_menu();
                 if copy {
                     self.copy_as(f);

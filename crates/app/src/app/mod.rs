@@ -56,6 +56,8 @@ const MESSAGE_SECS: f32 = 4.0;
 /// its room.
 const HISTORY_WIDTH: f32 = 220.0;
 const SYMBOLS_WIDTH: f32 = 236.0;
+/// The name the math fonts go by in the interface, when they were found.
+const MATH_FAMILY: &str = "math";
 const PREVIEW_WIDTH: f32 = 400.0;
 
 /// What the window uses but does not own the workings of.
@@ -207,6 +209,8 @@ impl App {
             for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
                 fonts.families.entry(family).or_default().extend(names.iter().cloned());
             }
+            // The math fonts alone, for symbols shown as they are typeset.
+            fonts.families.insert(egui::FontFamily::Name(MATH_FAMILY.into()), names);
             ctx.set_fonts(fonts);
         }
         style(ctx);

@@ -165,8 +165,8 @@ pub(super) const BAR: &[&[Slot]] = &[
     ],
     &[
         Slot::Many { icon: "\\tbinom{a}{b}", tip: "Fraction kinds and binomials", items: FRACTIONS },
-        Slot::Many { icon: "a\\quad b", tip: "Spaces and phantoms", items: SPACES },
-        Slot::Many { icon: "\\scriptstyle\\sum", tip: "Style and class", items: STYLES },
+        Slot::Many { icon: "a\\sqcup b", tip: "Spaces and phantoms", items: SPACES },
+        Slot::Many { icon: "\\mathrm{A}{\\scriptstyle\\mathrm{A}}", tip: "Style and class", items: STYLES },
     ],
 ];
 

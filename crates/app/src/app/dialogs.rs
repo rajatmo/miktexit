@@ -119,16 +119,17 @@ impl App {
         let mut open = self.show_delimiters;
         let mut insert = false;
         egui::Window::new("Delimiters")
+            .collapsible(false)
             .open(&mut open)
             .resizable(false)
             .pivot(egui::Align2::CENTER_CENTER)
             .default_pos(ctx.screen_rect().center())
             .show(ctx, |ui| {
-                // Wide enough for each side's choices to stay on one line.
-                ui.set_min_width(640.0);
                 let choice = &mut self.delimiters;
                 for (label, left_side) in [("Left", true), ("Right", false)] {
-                    ui.horizontal_wrapped(|ui| {
+                    // One line for each side, however many choices: the
+                    // window grows to hold it.
+                    ui.horizontal(|ui| {
                         ui.add_sized([44.0, 20.0], egui::Label::new(label));
                         for (i, (shown, _)) in DELIMITERS.iter().enumerate() {
                             let current = if left_side { choice.left } else { choice.right };
@@ -172,7 +173,7 @@ impl App {
                 ui.label(egui::RichText::new(preview).monospace().weak());
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    insert = ui.button("Insert").on_hover_text("Around the selection, if there is one").clicked();
+                    insert = ui.button("Insert").on_hover_text_at_pointer("Around the selection, if there is one").clicked();
                 });
             });
         self.show_delimiters = open;
@@ -185,6 +186,7 @@ impl App {
         let mut open = self.show_matrix;
         let mut insert = false;
         egui::Window::new("Matrix")
+            .collapsible(false)
             .open(&mut open)
             .resizable(false)
             .pivot(egui::Align2::CENTER_CENTER)
@@ -211,7 +213,7 @@ impl App {
                     if MATRICES[m.kind].1 == "array" {
                         ui.label("Columns as");
                         ui.add(egui::TextEdit::singleline(&mut m.columns).desired_width(120.0).hint_text("c|cc"))
-                            .on_hover_text("l, c or r for each column, | for a line between two.\nLeft empty, every column is centred.");
+                            .on_hover_text_at_pointer("l, c or r for each column, | for a line between two.\nLeft empty, every column is centred.");
                         ui.end_row();
                         ui.label("On the line");
                         ui.horizontal(|ui| {

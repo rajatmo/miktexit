@@ -333,23 +333,83 @@ fn hovering_a_history_entry_is_steady() {
     h.text("c");
     h.key(Key::H, ctrl());
     assert!(h.app.settings.history && h.app.history.entries().len() == 1);
+    // Part of this grid may lie on the editor, where the caret blinks;
+    // `flicker` does not take that for flicker.
+    let grid = || (70..220).step_by(3).flat_map(|y| (6..330).step_by(3).map(move |x| Pos2::new(x as f32, y as f32)));
+    assert_eq!(h.flicker(grid()), [], "the window keeps changing with the pointer at rest");
     let mut over_entry = 0;
-    for y in (70..220).step_by(6) {
-        for x in (6..330).step_by(6) {
-            let at = Pos2::new(x as f32, y as f32);
-            // Long enough for a tooltip to have come up.
-            for _ in 0..60 {
-                h.frame(vec![Event::PointerMoved(at)], NONE);
-            }
-            let settled = h.seen;
-            for _ in 0..6 {
-                h.frame(vec![Event::PointerMoved(at)], NONE);
-                assert_eq!(h.seen, settled, "the window keeps changing with the pointer at {at:?}");
-            }
-            over_entry += usize::from(settled.0 == egui::CursorIcon::PointingHand);
-        }
+    for at in grid() {
+        h.frame(vec![Event::PointerMoved(at)], NONE);
+        h.frame(vec![Event::PointerMoved(at)], NONE);
+        over_entry += usize::from(h.seen.0 == egui::CursorIcon::PointingHand);
     }
     assert!(over_entry > 20, "the pointer was over the entry at {over_entry} places only");
+}
+
+impl Harness {
+    /// Rests the pointer at each of `places` and returns those where the
+    /// window then changes from frame to frame. The blinking caret changes
+    /// it now and then, which is not counted: flicker changes it most
+    /// frames.
+    fn flicker(&mut self, places: impl Iterator<Item = Pos2>) -> Vec<Pos2> {
+        let mut found = Vec::new();
+        for at in places {
+            // Long enough for a tooltip to have come up.
+            for _ in 0..8 {
+                self.time += 0.08;
+                self.frame(vec![Event::PointerMoved(at)], NONE);
+            }
+            let mut last = self.seen;
+            let mut changes = 0;
+            for _ in 0..8 {
+                self.frame(vec![Event::PointerMoved(at)], NONE);
+                changes += usize::from(self.seen != last);
+                last = self.seen;
+            }
+            if changes >= 3 {
+                found.push(at);
+            }
+        }
+        found
+    }
+
+    /// Flicker anywhere in the window. Every pixel row and every pixel
+    /// column is visited, at a few places each, because the strip between
+    /// two widgets where this goes wrong can be one pixel wide.
+    fn flicker_anywhere(&mut self) -> Vec<Pos2> {
+        let rows = (2..680).flat_map(|y| (30..1000).step_by(97).map(move |x| Pos2::new(x as f32, y as f32)));
+        let columns = (2..1000).flat_map(|x| (30..680).step_by(61).map(move |y| Pos2::new(x as f32, y as f32)));
+        let mut found = self.flicker(rows);
+        found.extend(self.flicker(columns));
+        found
+    }
+}
+
+/// Nowhere in the window does a resting pointer make things come and go:
+/// with every panel open, and with each of the windows over it.
+#[test]
+#[ignore = "slow: a few minutes"]
+fn nothing_flickers_under_a_resting_pointer() {
+    let mut h = Harness::new(r"\frac{a}{b}+\sqrt{x}");
+    h.key(Key::N, ctrl());
+    h.text("c");
+    h.app.settings.history = true;
+    h.app.settings.preview = true;
+    h.app.settings.symbols = true;
+    assert_eq!(h.flicker_anywhere(), [], "with every panel open");
+    for window in ["shortcuts", "delimiters", "matrix", "preamble"] {
+        match window {
+            "shortcuts" => h.app.show_shortcuts = true,
+            "delimiters" => h.app.show_delimiters = true,
+            "matrix" => h.app.show_matrix = true,
+            _ => h.app.show_preamble = true,
+        }
+        assert_eq!(h.flicker_anywhere(), [], "with the {window} window open");
+        h.app.show_shortcuts = false;
+        h.app.show_delimiters = false;
+        h.app.show_matrix = false;
+        h.app.show_preamble = false;
+    }
 }
 
 #[test]
